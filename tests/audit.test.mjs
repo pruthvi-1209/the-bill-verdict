@@ -919,7 +919,7 @@ test("approved neutral premium landing and pause card, no extra colours", () => 
   assert.match(html, /Upload the bill\. Your team checks it\./);
   assert.doesNotMatch(html, /Introduction only|Meet your bill team|Tap a member/);
   assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) \.rail-scroll\{[^}]*text-align:center/);
-  assert.match(css, /\.team-intro\[data-mode=network\] \.node-front\{left:50%;top:68%/);
+  assert.match(css, /\.team-intro\[data-mode=network\] \.node-front\{left:50%;top:70%/);
   assert.match(css, /\.intro-name\{[^}]*backdrop-filter:blur/); // glass role pills
   assert.match(css, /\.intro-member \.status-dot\{/);
   assert.match(css, /\.team-pause\{[^}]*background:#fff;border:1px solid var\(--line\)/);
@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226c/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226c/);
+  assert.match(html, /styles\.css\?v=20261226d/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226d/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -945,4 +945,15 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   assert.match(app, /only \? 12000 : 8000/);
   assert.match(css, /html,body,\.topbar,\.app-shell,\.rail,\.workspace,\.empty-state,\.team-intro,\.team-stage\{background:#fbfbfd\}/);
   assert.match(css, /\.team-intro \.team-avatar\{background:transparent;box-shadow:none\}/);
+});
+
+test("landing matches approved sample proportions", () => {
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) #assistant-toggle\{display:none\}/); // Roadmap only, right
+  assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) \.brand-mark\{display:none\}/);
+  assert.match(css, /\.rail-hero\{flex-direction:row;flex-wrap:wrap/); // Upload + Try sample side by side
+  assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) #bill-status\{display:none\}/);
+  assert.match(css, /\.node-policy\{left:33%;top:40%\}/); // Policy/Claim higher behind
+  assert.match(css, /\.node-bill\{left:13%;top:60%\}/); // Bill/Rights lower sides
+  assert.match(css, /\.node-front \.team-avatar\{width:142px;height:180px\}/); // Manager front, larger
 });
