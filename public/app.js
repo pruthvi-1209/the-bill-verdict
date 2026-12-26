@@ -233,7 +233,7 @@ ${App.state.claimMailsText}`);
         ${claimMails.length ? `<h3>Previous claims read from claim mails</h3>
           <div class="claim-mail-list">${claimMails.map((c) => `<article class="claim-mail"><span>✓</span><div><strong>${App.esc(c.id || "Claim")}</strong><p>${App.inr(c.amount)} paid${c.date ? ` on ${App.esc(c.date)}` : ""}</p><small>${App.esc(c.subject || "Claim settlement mail")}</small></div></article>`).join("")}</div>
           ${ignoredMails.length ? `<details class="ignored-mails"><summary>Ignored ${ignoredMails.length} mail(s) — duplicate / rejected / pre-authorisation</summary><ul>${ignoredMails.map((m) => `<li><strong>${App.esc(m.id || "Mail")}</strong> — ${App.esc(m.reason)}<br><small>${App.esc(m.subject || "")}</small></li>`).join("")}</ul></details>` : ""}` : `<div class="notice-card"><strong>No claim mails read yet.</strong><p>Upload claim settlement mails in the optional section. Final paid settlements will validate remaining cover; duplicate, rejected, pending and pre-authorisation mails are ignored.</p></div>`}
-        <p class="muted">Policy Desk is a separate-origin agent. It is contacted only after you approve the consent card in the assistant below. Only named fields (audit id, confidence level) can pass as private context; your key never goes to the peer.</p>
+        <p class="muted">Policy Desk is a separate-origin agent. It is contacted only after you approve the consent card in the assistant panel. Only named fields (audit id, confidence level) can pass as private context; your key never goes to the peer.</p>
       </section>
 
       <section class="tab-panel" data-panel="Claim & words" ${activeTab === "Claim & words" ? "" : "hidden"}>
@@ -271,7 +271,7 @@ ${App.state.claimMailsText}`);
         </ul>
       </section>
     </div>`;
-    out.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
     App.wireResult();
   }
 
@@ -284,11 +284,20 @@ ${App.state.claimMailsText}`);
   }
 
   static wireResult() {
-    document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => {
-      App.state.activeTab = b.dataset.tab;
-      document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
-      document.querySelectorAll("[data-panel]").forEach((p) => p.hidden = p.dataset.panel !== b.dataset.tab);
-      requestAnimationFrame(() => b.scrollIntoView({ behavior: "smooth", block: "start" }));
+    const tabButtons = [...document.querySelectorAll("[data-tab]")];
+    tabButtons.forEach((b, index) => {
+      b.onclick = () => {
+        App.state.activeTab = b.dataset.tab;
+        tabButtons.forEach((x) => x.setAttribute("aria-selected", x === b));
+        document.querySelectorAll("[data-panel]").forEach((p) => p.hidden = p.dataset.panel !== b.dataset.tab);
+      };
+      b.onkeydown = (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabButtons.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : -1) + tabButtons.length) % tabButtons.length;
+        tabButtons[next].focus(); tabButtons[next].click();
+      };
     });
     document.querySelectorAll("[data-evidence]").forEach((b) => b.onclick = () => {
       document.querySelector('[data-tab="Your bill"]').click();
@@ -297,7 +306,9 @@ ${App.state.claimMailsText}`);
       ids.forEach((id) => document.querySelector(`#bill-line-${id}`)?.classList.add("highlight"));
       const banner = document.querySelector("#evidence-banner");
       banner.hidden = false; banner.textContent = `Evidence: bill line ${ids.join(" & ")} highlighted below.`;
-      document.querySelector(`#bill-line-${ids[ids.length - 1]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const panel = document.querySelector('[data-panel="Your bill"]');
+      const line = document.querySelector(`#bill-line-${ids[ids.length - 1]}`);
+      if (panel && line) panel.scrollTo({ top: Math.max(0, line.offsetTop - panel.offsetTop - 70), behavior: "smooth" });
     });
     document.querySelectorAll(".term").forEach((b) => b.onclick = (event) => {
       event.preventDefault();
@@ -359,7 +370,25 @@ ${App.state.claimMailsText}`);
     d.showModal();
   }
 
+  static setView(view) {
+    document.body.dataset.view = view;
+    document.querySelectorAll("[data-view-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.viewBtn === view)));
+  }
+
   static init() {
+    document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));
+    const roadmap = document.querySelector("#roadmap-dialog");
+    document.querySelector("#roadmap-btn")?.addEventListener("click", () => roadmap?.showModal());
+    const assistantToggle = document.querySelector("#assistant-toggle");
+    const syncAssistantToggle = () => assistantToggle?.setAttribute("aria-expanded", String(!document.body.classList.contains("assistant-hidden")));
+    assistantToggle?.addEventListener("click", () => {
+      if (window.matchMedia("(max-width: 820px)").matches) App.setView("assistant");
+      else { document.body.classList.toggle("assistant-hidden"); syncAssistantToggle(); }
+    });
+    document.querySelector("#assistant-close")?.addEventListener("click", () => {
+      if (window.matchMedia("(max-width: 820px)").matches) App.setView("check");
+      else { document.body.classList.add("assistant-hidden"); syncAssistantToggle(); }
+    });
     const billBox = document.querySelector("#bill-text");
     const billStatus = document.querySelector("#bill-status");
     const setBillStatus = (text) => { if (billStatus) billStatus.textContent = text; };
@@ -411,7 +440,7 @@ ${App.state.claimMailsText}`);
       document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
       document.querySelector("#previous-claims").value = policy.previousClaimsTotal || 0;
       App.state.activeTab = "Findings";
-      if (runFromPage()) setBillStatus("Synthetic sample read: realistic bill + policy + claim mails. Verdict is ready below.");
+      if (runFromPage()) setBillStatus("Synthetic sample read: realistic bill + policy + claim mails. Verdict is ready.");
     };
 
     document.querySelector("#bill-file").onchange = async (e) => {
@@ -430,7 +459,7 @@ ${App.state.claimMailsText}`);
           document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
           if (policy.previousClaimsTotal) document.querySelector("#previous-claims").value = policy.previousClaimsTotal;
         }
-        if (runFromPage()) setBillStatus(`Bill read: ${f.name}. Verdict is ready below — no text conversion needed from you.`);
+        if (runFromPage()) setBillStatus(`Bill read: ${f.name}. Verdict is ready — no text conversion needed from you.`);
         else setBillStatus(`Bill read: ${f.name}. Press “Run the four desks” for the verdict.`);
       } catch (error) {
         billBox.value = "";
@@ -462,7 +491,7 @@ ${App.state.claimMailsText}`);
           policyBox.value = JSON.stringify(policy, null, 2);
         }
         if (billBox.value.trim().length >= 20 && runFromPage({ silent: true })) {
-          setBillStatus("Claim mails read. Verdict updated below.");
+          setBillStatus("Claim mails read. Verdict updated.");
         }
       } catch {
         alert("These claim mail files could not be read. Paste the claim settlement emails instead.");

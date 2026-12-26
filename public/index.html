@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Bill Verdict — hospital bill checked line by line</title>
 <meta name="description" content="Forward the bill. Four agent desks check questionable charges, insurance maths and claim readiness with evidence.">
 <link rel="agent-manifest" href="./agent-manifest.json">
@@ -10,76 +10,98 @@
 <script type="module" src="./app.js"></script>
 <script type="module" src="./site.js"></script>
 </head>
-<body>
-<header class="hero">
-  <p class="eyebrow">The Bill Verdict · sample data labelled · not medical or insurance advice</p>
-  <h1>Forward it. We do the rest.</h1>
-  <p class="promise">Your hospital bill, checked line by line. Your insurance claim, explained before you file.</p>
-  <p class="speed"><strong>Bill PDF. Direct verdict. No text conversion from you.</strong> In an emergency, the bill alone is enough. Policy and claim mails are optional and only sharpen confidence.</p>
-  <div class="row">
-    <a class="cta" href="#check">Check a bill</a>
-    <a href="#assistant">Ask the four desks</a>
-    <a href="#roadmap">Roadmap: Bima Sugam</a>
-  </div>
-  <div class="how">
-    <div><h2>Bill Desk</h2><p>Duplicates, unclear lines, GST and total mismatch — every finding linked to exact bill lines.</p></div>
-    <div><h2>Policy Desk</h2><p>Room limit, co-pay, exclusions and previous paid claims from policy or claim mails.</p></div>
-    <div><h2>Claim Desk</h2><p>Expected payout, pocket estimate, deductions and documents still needed.</p></div>
-    <div><h2>Rights Desk</h2><p>Grievance draft and escalation route, sent only after your exact approval.</p></div>
-  </div>
+<body data-view="check">
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">✓</span><div><strong>The Bill Verdict</strong><small>Bill PDF. Direct verdict. No text conversion from you.</small></div></div>
+  <p class="top-promise">Your hospital bill, checked line by line. Your insurance claim, explained before you file.</p>
+  <nav class="top-actions" aria-label="App">
+    <button type="button" id="roadmap-btn">Roadmap</button>
+    <button type="button" id="assistant-toggle" aria-expanded="true">Assistant</button>
+  </nav>
 </header>
 
-<main>
-<section id="check" aria-labelledby="check-heading">
-  <h2 id="check-heading">Check a bill — verdict first, details in tabs</h2>
-  <p>Synthetic sample data is labelled. Do not upload a real patient's bill into a public demo. Upload the bill PDF and the verdict appears directly — you do not need to convert it to text or read extracted text. Bill lines are read silently in your browser for exact maths; scanned-image PDFs and bill photos need OCR/vision and are not supported yet.</p>
-  <div class="row">
-    <label class="file">Upload bill PDF <input id="bill-file" type="file" accept=".pdf,.txt,.csv,.md,application/pdf,text/plain"></label>
-    <button id="sample-btn" type="button">Try realistic sample + claim mails</button>
-  </div>
-  <p id="bill-status" role="status">No bill selected yet.</p>
-  <details>
-    <summary>Paste bill text instead / view extracted text</summary>
-    <label>Hospital bill text
-      <textarea id="bill-text" rows="14" placeholder="Paste the itemised hospital bill here"></textarea>
-    </label>
-  </details>
-  <details>
-    <summary>Optional: policy + claim mails (sharper verdict)</summary>
-    <p>Upload or paste policy terms later if you are in a hurry. Previous paid claims can come from claim settlement emails instead of the policy document: paste or upload those mails below and only final paid settlements are counted. Duplicate, rejected, pending and pre-authorisation mails are ignored. Inbox auto-fetch needs an email connection and consent; it is not live in this public demo. The Bill Verdict never asks for your insurer password.</p>
-    <label>Policy terms JSON <textarea id="policy-json" rows="6" placeholder='{"sumInsured":500000,"roomRentLimitPerDay":5000,"coPayPercent":10,"consumablesCovered":false}'></textarea></label>
-    <label>Claim settlement emails <textarea id="claim-mails" rows="8" placeholder="Paste claim settlement emails here, or upload .eml files below"></textarea></label>
-    <label class="file">Upload claim mails (.eml / text) <input id="claim-mail-files" type="file" multiple accept=".eml,.txt,.md,message/rfc822,text/plain"></label>
-    <label>Previous claims total already paid (₹) <input id="previous-claims" type="number" min="0" value="0"></label>
-    <label><input type="checkbox" id="email-consent"> I consent to checking my email for this hospital's bills, claim settlement mails, offers and promotional codes.</label>
-  </details>
-  <button id="run-btn" class="cta" type="button">Run the four desks</button>
-  <div id="result" aria-live="polite"></div>
-  <dialog id="term-dialog" aria-label="Medical term explanation"></dialog>
-</section>
-
-<section id="roadmap" aria-labelledby="roadmap-heading" class="roadmap">
-  <h2 id="roadmap-heading">Roadmap: Bima Sugam + Public Insurance Registry</h2>
-  <p><strong>Today:</strong> policy and previous claims come from documents and email, only with consent. Confidence rises as documents are added.</p>
-  <p><strong>Tomorrow (roadmap, not live yet):</strong> IRDAI's Bima Sugam and the proposed Public Insurance Registry can give one Bima Pehchaan ID for policies and claims history. Then The Bill Verdict needs only that ID and one consent tap: zero documents, previous claims auto-validated, 95%+ confidence. Same Policy Desk, only the data source changes.</p>
-  <p>Bima Central exists today for repository-linked policies. Bima Sugam health transactions and the registry are still rolling out, so this page labels them roadmap, never live.</p>
-</section>
-
-<section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-  <h2 id="assistant-heading">Ask The Bill Verdict</h2>
-  <p>Four agent desks run in your browser from the published network. Code decides numbers; the model only explains. The Policy Desk is a separate-origin peer and asks consent before contact.</p>
-  <p class="assistant-note">Your messages and the page data the desks read go to the model provider: the site default free-model proxy, or your own key if you add one in AI model settings. You confirm anything irreversible before it happens.</p>
-  <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-  <div id="agent-app">
-    <div data-ns-slot="header"></div>
-    <div class="assistant-panels">
-      <div data-ns-slot="chat"></div>
-      <div data-ns-slot="agents"></div>
+<main class="app-shell">
+  <aside class="rail" data-mobile-view="check" aria-labelledby="check-heading">
+    <div class="rail-scroll">
+      <p class="eyebrow">Emergency-first · sample data labelled</p>
+      <h1 id="check-heading">Forward it. We do the rest.</h1>
+      <p class="rail-copy">Upload the bill PDF and the verdict appears directly. Bill lines are read silently in your browser for exact maths. Policy and claim mails are optional and only sharpen confidence.</p>
+      <p class="safety-note">Synthetic sample data is labelled. Do not upload a real patient's bill into a public demo. Scanned-image PDFs and bill photos need OCR/vision and are not supported yet.</p>
+      <div class="upload-stack">
+        <label class="file primary-file">Upload bill PDF <input id="bill-file" type="file" accept=".pdf,.txt,.csv,.md,application/pdf,text/plain"></label>
+        <button id="sample-btn" type="button">Try realistic sample + claim mails</button>
+      </div>
+      <p id="bill-status" role="status">No bill selected yet.</p>
+      <details>
+        <summary>Paste bill text instead / view extracted text</summary>
+        <label>Hospital bill text<textarea id="bill-text" rows="8" placeholder="Paste the itemised hospital bill here"></textarea></label>
+      </details>
+      <details>
+        <summary>Optional: policy + claim mails</summary>
+        <p class="muted">Previous paid claims can come from claim settlement emails instead of the policy document. Only final paid settlements count; duplicate, rejected, pending and pre-authorisation mails are ignored. Inbox auto-fetch needs email connection and consent; it is not live in this public demo. We never ask for your insurer password.</p>
+        <label>Policy terms JSON<textarea id="policy-json" rows="5" placeholder='{"sumInsured":500000,"roomRentLimitPerDay":5000,"coPayPercent":10,"consumablesCovered":false}'></textarea></label>
+        <label>Claim settlement emails<textarea id="claim-mails" rows="6" placeholder="Paste claim settlement emails here, or upload .eml files below"></textarea></label>
+        <label class="file">Upload claim mails (.eml / text)<input id="claim-mail-files" type="file" multiple accept=".eml,.txt,.md,message/rfc822,text/plain"></label>
+        <label>Previous claims total already paid (₹)<input id="previous-claims" type="number" min="0" value="0"></label>
+        <label class="check-label"><input type="checkbox" id="email-consent"> I consent to checking my email for this hospital's bills, claim settlement mails, offers and promotional codes.</label>
+      </details>
+      <button id="run-btn" class="cta" type="button">Run the four desks</button>
+      <section class="desk-list" aria-label="Four desks">
+        <article><strong>Bill Desk</strong><span>Duplicates, unclear lines, GST, total mismatch.</span></article>
+        <article><strong>Policy Desk</strong><span>Room limit, co-pay, exclusions, previous claims.</span></article>
+        <article><strong>Claim Desk</strong><span>Payout, pocket estimate, documents.</span></article>
+        <article><strong>Rights Desk</strong><span>Grievance draft, approval-gated.</span></article>
+      </section>
+      <p class="fine-print">Audit and drafts only; not medical advice, not insurance advice. Sample tariff and GST verdicts are labelled and must be verified against current sources.</p>
     </div>
-    <div data-ns-slot="settings"></div>
-  </div>
-</section>
+  </aside>
+
+  <section class="workspace" data-mobile-view="verdict" aria-label="Verdict workspace">
+    <div class="empty-state" id="empty-state">
+      <p class="verdict-kicker">One screen · four desks · evidence first</p>
+      <h2>Your verdict will stay here.</h2>
+      <p>Upload a bill PDF or try the realistic synthetic sample. Findings, bill lines, insurance maths, claim words and action stay in tabs — no page scrolling.</p>
+      <div class="empty-grid">
+        <article><strong>1 · Bill</strong><span>Direct PDF verdict, extracted text hidden.</span></article>
+        <article><strong>2 · Insurance</strong><span>Policy + claim mails validate remaining cover.</span></article>
+        <article><strong>3 · Action</strong><span>Grievance only after exact approval.</span></article>
+      </div>
+    </div>
+    <div id="result" aria-live="polite"></div>
+    <dialog id="term-dialog" aria-label="Medical term explanation"></dialog>
+  </section>
+
+  <section id="assistant" class="assistant" data-mobile-view="assistant" aria-labelledby="assistant-heading">
+    <div class="assistant-head">
+      <div><h2 id="assistant-heading">Ask The Bill Verdict</h2><p>Four desks run in your browser. Code decides numbers; the model only explains. Policy Desk peer asks consent before contact.</p></div>
+      <button type="button" id="assistant-close" aria-label="Hide assistant">×</button>
+    </div>
+    <p class="assistant-note">Messages and page data the desks read go to the model provider: site default free-model proxy, or your own key in AI model settings. Confirm anything irreversible before it happens.</p>
+    <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+    <div id="agent-app">
+      <div data-ns-slot="header"></div>
+      <div class="assistant-panels">
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+      </div>
+      <div data-ns-slot="settings"></div>
+    </div>
+  </section>
 </main>
-<footer><p>The Bill Verdict checks the bill before you pay it. Audit and drafts only; not medical advice, not insurance advice. Sample tariff and GST verdicts are labelled and must be verified against current sources.</p></footer>
+
+<nav class="mobile-nav" aria-label="Views">
+  <button type="button" data-view-btn="check" aria-pressed="true">Check</button>
+  <button type="button" data-view-btn="verdict" aria-pressed="false">Verdict</button>
+  <button type="button" data-view-btn="assistant" aria-pressed="false">Assistant</button>
+</nav>
+
+<dialog id="roadmap-dialog" aria-labelledby="roadmap-heading">
+  <div class="dialog-head"><h2 id="roadmap-heading">Roadmap: Bima Sugam + Public Insurance Registry</h2><form method="dialog"><button aria-label="Close roadmap">×</button></form></div>
+  <div class="dialog-scroll">
+    <p><strong>Today:</strong> policy and previous claims come from documents and email, only with consent. Confidence rises as documents are added.</p>
+    <p><strong>Tomorrow (roadmap, not live yet):</strong> IRDAI's Bima Sugam and the proposed Public Insurance Registry can give one Bima Pehchaan ID for policies and claims history. Then The Bill Verdict needs only that ID and one consent tap: zero documents, previous claims auto-validated, 95%+ confidence. Same Policy Desk, only the data source changes.</p>
+    <p>Bima Central exists today for repository-linked policies. Bima Sugam health transactions and the registry are still rolling out, so this page labels them roadmap, never live.</p>
+  </div>
+</dialog>
 </body>
 </html>
