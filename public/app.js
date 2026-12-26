@@ -8,6 +8,7 @@ export class App {
   static state = {
     version: 0, billText: "", claimMailsText: "", claimMails: null, policy: null, definitions: {}, notes: {}, flags: {},
     audit: null, grievance: "", sentLog: [], consentLog: [], activeTab: "Findings",
+    workRun: 0, animateVerdict: false, sourceLabel: "",
   };
 
   static page = {
@@ -99,6 +100,169 @@ ${App.state.claimMailsText}`);
     return html;
   }
 
+  // Evidence-based desk outputs: every line below is read from the actual
+  // parsed bill / policy / claim mails, never canned sample copy.
+  static deskWork(a, context = {}) {
+    const q = a.findings.filter((f) => f.verdict === "questionable");
+    const dup = a.findings.find((f) => f.kind === "duplicate");
+    const unclear = a.lines.filter((l) => l.unclear);
+    const gstQ = a.findings.filter((f) => f.kind === "gst" && f.verdict === "questionable");
+    const gstOk = a.findings.filter((f) => f.kind === "gst" && f.verdict === "correct");
+    const mismatch = a.findings.find((f) => f.kind === "total-mismatch");
+    const billChips = [
+      dup ? `Duplicate · line ${dup.lineIds.join(" & ")} · ${App.inr(dup.amount)}` : null,
+      ...unclear.map((l) => `${l.label} · line ${l.id} · ${App.inr(l.amount)}`),
+      ...gstQ.map((f) => `GST? · line ${f.lineIds.join(", ")} · ${App.inr(f.amount)}`),
+      ...gstOk.map((f) => `GST ✓ · line ${f.lineIds.join(", ")}`),
+      mismatch ? `Total mismatch · ${App.inr(mismatch.amount)}` : null,
+    ].filter(Boolean);
+
+    const p = a.policy;
+    const hasPolicy = !!context.hasPolicy;
+    const previous = p.previousClaimsTotal || 0;
+    const claimMails = p.claimMails || [];
+    const ignored = p.claimMailsIgnored || [];
+    const mailOutcomes = [
+      ...claimMails.map((c) => ({ label: `${c.id || "Claim"} · paid ${App.inr(c.amount)}`, ok: true })),
+      ...ignored.map((m) => ({
+        label: `${m.id || "Mail"} · ${/duplicate/.test(m.reason) ? "duplicate — ignored" : /rejected/.test(m.reason) ? "rejected — ignored" : /pre-author/.test(m.reason) ? "pre-auth — not settlement" : `${m.reason} — ignored`}`,
+        ok: false,
+      })),
+    ];
+    const docsHave = a.documents.filter((d) => d.status === "have").length;
+    const deductions = [
+      a.insurance.roomExcess ? `Room excess ${App.inr(a.insurance.roomExcess)}` : null,
+      a.insurance.consumables ? `Consumables ${App.inr(a.insurance.consumables)}` : null,
+      a.insurance.coPay ? `Co-pay ${App.inr(a.insurance.coPay)}` : null,
+    ].filter(Boolean);
+
+    return [
+      {
+        key: "bill", name: "Bill Desk", initial: "B",
+        action: `Reading ${a.lines.length} bill lines…`,
+        result: `${a.lines.length} lines · ${App.inr(a.computedTotal)} · ${q.length} to question (${App.inr(a.questionable)})`,
+        chips: billChips.length ? billChips : ["No questionable lines"],
+      },
+      {
+        key: "policy", name: "Policy Desk", initial: "P",
+        action: hasPolicy ? "Checking policy terms…" : "Looking for policy…",
+        result: hasPolicy
+          ? `Cover ${App.inr(p.sumInsured)} · room ${App.inr(p.roomRentLimitPerDay)}/day · co-pay ${p.coPayPercent}%`
+          : "No policy yet — using sample terms, confidence lower",
+        chips: hasPolicy
+          ? [`Remaining cover ${App.inr(a.insurance.remainingSumInsured)}`, previous ? `Previous claims ${App.inr(previous)}` : "No previous claims supplied", p.consumablesCovered ? "Consumables covered" : "Consumables not covered"]
+          : ["Add policy to sharpen"],
+      },
+      {
+        key: "claim", name: "Claim Desk", initial: "C",
+        action: mailOutcomes.length ? `Scanning ${mailOutcomes.length} claim mails…` : "Checking claim readiness…",
+        result: mailOutcomes.length
+          ? `${claimMails.length} paid (${App.inr(previous)}) · ${ignored.length} ignored · payout capped ${App.inr(a.insurance.expectedPayout)}`
+          : `Payout ${App.inr(a.insurance.expectedPayout)} · ${docsHave}/${a.documents.length} documents ready`,
+        chips: mailOutcomes.length ? [`Remaining cover ${App.inr(a.insurance.remainingSumInsured)}`] : (deductions.length ? deductions : ["No deductions found"]),
+        substeps: mailOutcomes,
+      },
+      {
+        key: "rights", name: "Rights Desk", initial: "R",
+        action: "Preparing your action…",
+        result: q.length
+          ? `Grievance drafted for ${q.length} charge(s) · ${a.hospitalEmail ? a.hospitalEmail : "hospital email needed from you"}`
+          : "No grievance needed · escalation route ready",
+        chips: ["You approve before anything sends", "Hospital → Insurer → IRDAI → Ombudsman"],
+      },
+    ];
+  }
+
+  static async showDeskWork(a, context = {}) {
+    const out = document.querySelector("#result");
+    if (!out) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const run = ++App.state.workRun;
+    const desks = App.deskWork(a, context);
+    const title = context.mode === "claim-mails" ? "Rescanning claim mails"
+      : context.sample ? "Desks at work · Sample" : "Desks at work";
+    out.innerHTML = `
+    <div class="work-shell" role="status" aria-label="Agents working">
+      <div class="work-head"><div><p class="work-eyebrow">${App.esc(title)}</p>
+      <h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning." : "Four desks. One verdict."}</h2></div>
+      <button type="button" id="work-skip" class="text-link">Skip ›</button></div>
+      <div class="work-desks">
+        ${desks.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
+          <span class="work-avatar" aria-hidden="true">${d.initial}</span>
+          <div class="work-desk-main">
+            <div class="work-desk-top"><strong>${d.name}</strong><span class="work-status">Waiting</span></div>
+            <p class="work-action">${App.esc(d.action)}</p>
+            <div class="work-progress"><i></i></div>
+            <div class="work-substeps"></div>
+            <p class="work-result" hidden></p>
+            <div class="work-chips"></div>
+          </div>
+        </article>`).join("")}
+      </div>
+      <ol class="work-feed" aria-live="polite"></ol>
+    </div>`;
+    if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
+
+    let skipped = false;
+    out.querySelector("#work-skip")?.addEventListener("click", () => { skipped = true; });
+    const wait = async (ms) => {
+      const end = Date.now() + ms;
+      while (!skipped && run === App.state.workRun && Date.now() < end) {
+        await new Promise((r) => setTimeout(r, Math.min(50, end - Date.now())));
+      }
+    };
+    const feed = out.querySelector(".work-feed");
+    const durations = { bill: 650, policy: 550, claim: 500, rights: 500 };
+
+    for (const desk of desks) {
+      if (run !== App.state.workRun) return;
+      const card = out.querySelector(`[data-desk="${desk.key}"]`);
+      const status = card.querySelector(".work-status");
+      card.dataset.state = "working";
+      status.textContent = "Working";
+      if (desk.substeps?.length) {
+        const box = card.querySelector(".work-substeps");
+        for (const step of desk.substeps) {
+          await wait(210);
+          if (run !== App.state.workRun) return;
+          const row = document.createElement("p");
+          row.className = `work-mail ${step.ok ? "ok" : "ignored"}`;
+          row.textContent = `${step.ok ? "✓" : "—"} ${step.label}`;
+          box.appendChild(row);
+        }
+        await wait(240);
+      } else {
+        await wait(durations[desk.key] || 550);
+      }
+      if (run !== App.state.workRun) return;
+      card.dataset.state = "done";
+      status.textContent = "Done ✓";
+      const result = card.querySelector(".work-result");
+      result.textContent = desk.result;
+      result.hidden = false;
+      card.querySelector(".work-chips").innerHTML = desk.chips.map((c) => `<span>${App.esc(c)}</span>`).join("");
+      const item = document.createElement("li");
+      item.innerHTML = `<strong>${App.esc(desk.name)}</strong> ${App.esc(desk.result)}`;
+      feed.appendChild(item);
+      feed.scrollTop = feed.scrollHeight;
+    }
+    await wait(320);
+  }
+
+  static animateCounts() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    document.querySelectorAll("[data-count]").forEach((el) => {
+      const target = Number(el.dataset.count || 0);
+      const start = performance.now();
+      const tick = (now) => {
+        const t = Math.min(1, (now - start) / 650);
+        el.textContent = App.inr(target * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
   static render(mailto) {
     const a = App.state.audit;
     const out = document.querySelector("#result");
@@ -125,13 +289,13 @@ ${App.state.claimMailsText}`);
     out.innerHTML = `
     <div class="verdict-shell" role="region" aria-label="The Bill Verdict result">
       <div class="verdict-hero">
-        <div class="card-top"><span>${a.questionable ? "Question before you pay" : "All clear"}</span><span class="confidence-chip">${conf}% confidence</span></div>
+        <div class="card-top"><span>${a.questionable ? "Question before you pay" : "All clear"}</span><span class="confidence-chip">${App.state.sourceLabel ? `${App.esc(App.state.sourceLabel)} · ` : ""}${conf}% confidence</span></div>
         <p class="card-label">Questionable</p>
-        <p class="card-hero-number ${a.questionable ? "bad" : "good"}">${App.inr(a.questionable)}</p>
+        <p class="card-hero-number ${a.questionable ? "bad" : "good"}" data-count="${a.questionable}">${App.inr(a.questionable)}</p>
         <div class="card-stats">
-          <div><span>Insurance may pay</span><strong>${App.inr(a.insurance.expectedPayout)}</strong></div>
-          <div><span>From your pocket</span><strong>${App.inr(a.insurance.pocket)}</strong></div>
-          <div><span>Total bill</span><strong>${App.inr(a.computedTotal)}</strong></div>
+          <div><span>Insurance may pay</span><strong data-count="${a.insurance.expectedPayout}">${App.inr(a.insurance.expectedPayout)}</strong></div>
+          <div><span>From your pocket</span><strong data-count="${a.insurance.pocket}">${App.inr(a.insurance.pocket)}</strong></div>
+          <div><span>Total bill</span><strong data-count="${a.computedTotal}">${App.inr(a.computedTotal)}</strong></div>
         </div>
         <div class="card-desks"><span>Bill ✓</span><span>Policy ${previousClaims ? "✓" : "·"}</span><span>Claim ✓</span><span>Rights ${App.state.grievance ? "✓" : "·"}</span><span class="desk-note">${questionableCount} to question · ${documentsHave}/${a.documents.length} docs</span></div>
         ${(a.advanceReceived || a.preauthorisedAmount || a.netPayable) ? `<p class="hero-foot">${[a.advanceReceived ? `Advance ${App.inr(a.advanceReceived)}` : "", a.preauthorisedAmount ? `Pre-approved ${App.inr(a.preauthorisedAmount)}` : "", a.netPayable ? `Net on bill ${App.inr(a.netPayable)}` : ""].filter(Boolean).join(" · ")}</p>` : ""}
@@ -231,6 +395,7 @@ ${App.state.claimMailsText}`);
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
     App.wireResult();
+    if (App.state.animateVerdict) { App.state.animateVerdict = false; App.animateCounts(); }
   }
 
   static noteFlag(target) {
@@ -362,7 +527,7 @@ ${App.state.claimMailsText}`);
     const billStatus = document.querySelector("#bill-status");
     const setBillStatus = (text) => { if (billStatus) billStatus.textContent = text; };
 
-    const runFromPage = ({ silent = false } = {}) => {
+    const runFromPage = async ({ silent = false, mode = "bill", sample = false } = {}) => {
       let policy = null;
       const raw = document.querySelector("#policy-json").value.trim();
       if (raw) {
@@ -386,18 +551,28 @@ ${App.state.claimMailsText}`);
         const prev = Number(document.querySelector("#previous-claims").value || 0);
         if (policy && prev) { policy.previousClaimsTotal = prev; policy.previousClaimsDeclared = true; }
       }
+      const hasPolicy = !!(policy && (policy.sumInsured || policy.roomRentLimitPerDay || policy.coPayPercent !== undefined));
       const parsed = App.page.parseBill({ billText: billBox.value, claimMailsText, policy });
       if (!parsed.ok) {
         if (!silent) alert(parsed.reason);
         return false;
       }
-      App.page.runAudit();
-      App.page.draftGrievance();
+      // Compute first (exact code maths), then reveal desk-by-desk with the
+      // real intermediate results before the verdict hero appears.
+      const audit = computeAudit(parseBill(App.state.billText), App.state.policy || {}, App.state.definitions);
+      App.state.audit = audit;
+      App.state.grievance = draftGrievance(audit, Object.values(App.state.notes));
+      App.state.sourceLabel = sample ? "Sample" : "";
+      App.state.version += 2;
+      setBillStatus(mode === "claim-mails" ? "Claim Desk rescanning mails…" : "Desks working…");
+      await App.showDeskWork(audit, { mode, sample, hasPolicy });
+      App.state.animateVerdict = true;
+      App.render();
       return true;
     };
 
     document.querySelector("#sample-btn").onclick = async () => {
-      setBillStatus("Reading sample…");
+      setBillStatus("Fetching sample bill + claim mails…");
       const [billText, claimText] = await Promise.all([
         fetch("./sample-realistic-bill.txt").then((r) => r.text()),
         fetch("./sample-claim-mails.txt").then((r) => r.text()),
@@ -409,7 +584,7 @@ ${App.state.claimMailsText}`);
       document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
       document.querySelector("#previous-claims").value = policy.previousClaimsTotal || 0;
       App.state.activeTab = "Findings";
-      if (runFromPage()) setBillStatus("Sample verdict ready.");
+      if (await runFromPage({ sample: true })) setBillStatus("Sample verdict ready.");
     };
 
     document.querySelector("#bill-file").onchange = async (e) => {
@@ -428,7 +603,7 @@ ${App.state.claimMailsText}`);
           document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
           if (policy.previousClaimsTotal) document.querySelector("#previous-claims").value = policy.previousClaimsTotal;
         }
-        if (runFromPage()) setBillStatus("Verdict ready.");
+        if (await runFromPage()) setBillStatus("Verdict ready.");
         else setBillStatus("Tap Update verdict.");
       } catch (error) {
         billBox.value = "";
@@ -459,15 +634,17 @@ ${App.state.claimMailsText}`);
           policy.claimMailsIgnored = claimMails.ignored;
           policyBox.value = JSON.stringify(policy, null, 2);
         }
-        if (billBox.value.trim().length >= 20 && runFromPage({ silent: true })) {
-          setBillStatus("Verdict updated.");
+        if (billBox.value.trim().length >= 20) {
+          if (await runFromPage({ silent: true, mode: "claim-mails" })) setBillStatus("Verdict updated.");
+        } else {
+          setBillStatus(`${files.length} mail(s) scanned · ${claimMails.claims.length} paid · ${claimMails.ignored.length} ignored. Upload bill.`);
         }
       } catch {
         alert("These claim mail files could not be read. Paste the claim settlement emails instead.");
       }
     };
 
-    document.querySelector("#run-btn").onclick = () => runFromPage();
+    document.querySelector("#run-btn").onclick = async () => { if (await runFromPage()) setBillStatus("Verdict ready."); };
   }
 }
 

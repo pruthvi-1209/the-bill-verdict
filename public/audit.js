@@ -51,7 +51,8 @@ export function parseClaimMails(text) {
   const empty = { claims: [], ignored: [], previousClaimsTotal: 0 };
   if (!/^(from|subject):/im.test(source) || !/claim|pre-authorisation|pre-authorization/i.test(source)) return empty;
 
-  const chunks = source.split(/\n(?=From:\s)/i).map((c) => c.trim()).filter(Boolean);
+  const chunks = source.split(/\n(?=From:\s)/i).map((c) => c.trim())
+    .filter((c) => /^(from|subject):/im.test(c));
   const claimsById = new Map();
   const ignored = [];
 

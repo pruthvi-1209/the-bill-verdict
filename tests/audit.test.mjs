@@ -153,3 +153,24 @@ test("shared realistic sample dataset produces demo-aligned verdict", () => {
   assert.equal(a.insurance.pocket, 62364);
   assert.equal(a.confidence, 75);
 });
+
+test("desk work sequence shows actual parsed evidence, not canned copy", async () => {
+  const { App } = await import("../public/app.js");
+  const billText = readFileSync(new URL("../public/sample-realistic-bill.txt", import.meta.url), "utf8");
+  const claimText = readFileSync(new URL("../public/sample-claim-mails.txt", import.meta.url), "utf8");
+  const policy = parsePolicy(`${billText}\n${claimText}`);
+  const a = computeAudit(parseBill(billText), policy);
+  const desks = App.deskWork(a, { hasPolicy: true, sample: true });
+  assert.deepEqual(desks.map((d) => d.name), ["Bill Desk", "Policy Desk", "Claim Desk", "Rights Desk"]);
+  assert.match(desks[0].result, /17 lines/);
+  assert.ok(desks[0].chips.some((c) => /line 8 & 9/.test(c)));
+  assert.ok(desks[0].chips.some((c) => /MISC-4471/.test(c)));
+  assert.match(desks[1].result, /₹5,00,000/);
+  assert.ok(desks[1].chips.some((c) => /Remaining cover ₹1,05,000/.test(c)));
+  assert.equal(desks[2].substeps.length, 5);
+  assert.ok(desks[2].substeps.some((s) => /CLM-2025-1042 · paid ₹2,10,000/.test(s.label)));
+  assert.ok(desks[2].substeps.some((s) => /duplicate — ignored/.test(s.label)));
+  assert.ok(desks[2].substeps.some((s) => /rejected — ignored/.test(s.label)));
+  assert.ok(desks[2].substeps.some((s) => /pre-auth — not settlement/.test(s.label)));
+  assert.match(desks[3].result, /Grievance drafted/);
+});
