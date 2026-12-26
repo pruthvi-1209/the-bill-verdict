@@ -33,9 +33,6 @@
       <button id="sample-btn" type="button" class="sample-link">Try sample <span aria-hidden="true">›</span></button>
       <p id="bill-status" role="status">PDF stays in your browser.</p>
 
-      <div class="desk-dots" aria-label="Four desks">
-        <span><i></i>Bill</span><span><i></i>Policy</span><span><i></i>Claim</span><span><i></i>Rights</span>
-      </div>
       </div>
       <section class="agent-room" aria-label="Your bill team chat" hidden>
         <div class="agent-room-head">
@@ -88,18 +85,29 @@
 
   <section class="workspace" data-mobile-view="verdict" aria-label="Verdict">
     <div class="empty-state" id="empty-state">
-      <article class="product-card" aria-label="Sample verdict preview">
-        <div class="card-top"><span>Sample verdict</span><span class="sample-pill">Sample</span></div>
-        <p class="card-label">Questionable</p>
-        <p class="card-hero-number">₹23,194</p>
-        <div class="card-stats">
-          <div><span>Insurance may pay</span><strong>₹1,05,000</strong></div>
-          <div><span>From your pocket</span><strong>₹62,364</strong></div>
-          <div><span>Total bill</span><strong>₹1,67,364</strong></div>
+      <article class="team-intro" aria-label="Meet your bill team">
+        <div class="card-top"><span>Meet your bill team</span><span class="sample-pill">Tap a member</span></div>
+        <div class="intro-members" role="group" aria-label="Team members">
+          <button type="button" class="intro-member" data-intro="front" aria-pressed="true"><span class="team-avatar" data-key="front" aria-hidden="true">F</span><span class="intro-name">Front</span><span class="intro-role">Coordinator</span></button>
+          <button type="button" class="intro-member" data-intro="bill" aria-pressed="false"><span class="team-avatar" data-key="bill" aria-hidden="true">B</span><span class="intro-name">Bill</span><span class="intro-role">Charges</span></button>
+          <button type="button" class="intro-member" data-intro="policy" aria-pressed="false"><span class="team-avatar" data-key="policy" aria-hidden="true">P</span><span class="intro-name">Policy</span><span class="intro-role">Cover</span></button>
+          <button type="button" class="intro-member" data-intro="claim" aria-pressed="false"><span class="team-avatar" data-key="claim" aria-hidden="true">C</span><span class="intro-name">Claim</span><span class="intro-role">Payout</span></button>
+          <button type="button" class="intro-member" data-intro="rights" aria-pressed="false"><span class="team-avatar" data-key="rights" aria-hidden="true">R</span><span class="intro-name">Rights</span><span class="intro-role">Grievance</span></button>
         </div>
-        <div class="card-desks"><span>Bill ✓</span><span>Policy ✓</span><span>Claim ✓</span><span>Rights ✓</span></div>
+        <div class="intro-chat" aria-live="polite">
+          <span class="team-avatar intro-speaker-avatar" data-key="front" id="intro-avatar" aria-hidden="true">F</span>
+          <div class="intro-bubble">
+            <p class="intro-meta"><strong id="intro-speaker">Front Desk</strong><span id="intro-speaker-role">Coordinator</span></p>
+            <p id="intro-text">Hi, I'm Front Desk. I coordinate the team, ask you only the questions that matter, and bring you one clear verdict.</p>
+          </div>
+        </div>
+        <div class="intro-chips" role="group" aria-label="Ask this member">
+          <button type="button" data-intro-q="catch" aria-pressed="false">What do you catch?</button>
+          <button type="button" data-intro-q="need" aria-pressed="false">What do you need?</button>
+          <button type="button" data-intro-q="output" aria-pressed="false">What do I get?</button>
+        </div>
       </article>
-      <p class="empty-caption">Your verdict appears here.</p>
+      <p class="empty-caption">Introduction only — real work starts when you upload a bill. Your verdict appears here.</p>
     </div>
     <div id="result" aria-live="polite"></div>
     <dialog id="term-dialog" aria-label="Term explanation"></dialog>

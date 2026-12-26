@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing } from "./agent-orchestration.js";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -991,6 +991,7 @@ ${App.state.claimMailsText}`);
     const roomElapsed = document.querySelector("#agent-room-elapsed");
     if (roomElapsed) roomElapsed.textContent = "0s";
     App.resetTeamRoom();
+    App.resetTeamIntro?.();
     const result = document.querySelector("#result");
     if (result) result.innerHTML = "";
     for (const sel of ["#bill-text", "#claim-mails", "#policy-json"]) {
@@ -1011,7 +1012,40 @@ ${App.state.claimMailsText}`);
     App.renderNeedsYou();
   }
 
+  // Landing team intro: tap a member, they explain their job in a chat
+  // bubble. Static role copy only — no agent runs until a bill is uploaded.
+  static initTeamIntro() {
+    const members = [...document.querySelectorAll("[data-intro]")];
+    const chips = [...document.querySelectorAll("[data-intro-q]")];
+    if (!members.length) return;
+    let current = "front";
+    const speak = (key, topic = "intro") => {
+      current = key;
+      const member = TEAM.find((m) => m.key === key) || TEAM[0];
+      members.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.intro === key)));
+      chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.introQ === topic)));
+      const avatar = document.querySelector("#intro-avatar");
+      if (avatar) { avatar.dataset.key = key; avatar.textContent = member.initial; }
+      const speaker = document.querySelector("#intro-speaker");
+      if (speaker) speaker.textContent = member.name;
+      const role = document.querySelector("#intro-speaker-role");
+      if (role) role.textContent = member.role;
+      const text = document.querySelector("#intro-text");
+      if (text) {
+        text.textContent = TEAM_INTRO[key][topic];
+        text.classList.remove("intro-pop");
+        void text.offsetWidth; // restart the subtle entrance
+        text.classList.add("intro-pop");
+      }
+    };
+    members.forEach((b) => b.addEventListener("click", () => speak(b.dataset.intro)));
+    chips.forEach((c) => c.addEventListener("click", () => speak(current, c.dataset.introQ)));
+    App.resetTeamIntro = () => speak("front");
+    speak("front");
+  }
+
   static init() {
+    App.initTeamIntro();
     App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));
     const roadmap = document.querySelector("#roadmap-dialog");

@@ -21,6 +21,42 @@ export const TEAM = [
   ...DESKS.map(({ key, name, initial, role }) => ({ key, name, initial, role })),
 ];
 
+// Landing team intro. Static role copy, clearly labelled as an introduction:
+// no agent is working until a bill is uploaded. Each member explains their
+// job, what they check, what they need from the visitor, and their output.
+export const TEAM_INTRO = {
+  front: {
+    intro: "Hi, I'm Front Desk. I coordinate the team, ask you only the questions that matter, and bring you one clear verdict.",
+    catch: "I catch confusion: unclear charges, missing answers, and anything the desks disagree on — before you see a verdict.",
+    need: "Just your hospital bill to start. If a question blocks the verdict, I'll ask it as a simple card on the right.",
+    output: "One verdict: what to question, what insurance may pay, what comes from your pocket, and why.",
+  },
+  bill: {
+    intro: "I'm Bill Desk. I read every charge line on your hospital bill, one by one.",
+    catch: "Duplicates, unclear entries like MISC codes, GST lines, and totals that don't add up — each with its bill line as evidence.",
+    need: "Your itemised bill. If a line is unclear, I'll ask you what it was instead of guessing.",
+    output: "The questionable charges, grouped by category, each linked to the exact line on your bill.",
+  },
+  policy: {
+    intro: "I'm Policy Desk. I check your insurance cover rules. I work from a separate site, so I only join with your OK.",
+    catch: "Room-rent limits, co-pay, exclusions and previous claims that quietly shrink what insurance pays.",
+    need: "Your policy terms if you have them, and your OK to contact me. Decline, and local policy maths covers my part.",
+    output: "How your cover rules change the payout, step by step.",
+  },
+  claim: {
+    intro: "I'm Claim Desk. I work out what insurance may actually pay and what is still missing.",
+    catch: "Likely deductions, previous paid claims eating into your cover, and documents the insurer will ask for.",
+    need: "Claim settlement mails if you have them — only final paid claims count; duplicates and rejections are ignored.",
+    output: "Expected payout, your pocket amount, remaining cover, and a documents checklist.",
+  },
+  rights: {
+    intro: "I'm Rights Desk. If charges look wrong, I prepare your case — you stay in control.",
+    catch: "Charges worth disputing, and the right escalation path: hospital, insurer, IRDAI Bima Bharosa, ombudsman.",
+    need: "Your approval of the exact grievance letter. Nothing is ever sent without it.",
+    output: "A ready-to-send grievance draft with evidence, plus your escalation steps.",
+  },
+};
+
 const ASSIGNMENTS = {
   bill: "Bill Desk, please check every charge line by line and flag anything questionable, with line numbers.",
   policy: "Policy Desk, please check the cover rules — room limit, co-pay and previous claims — and how they cut the payout.",

@@ -459,3 +459,32 @@ test("team chat screen: members, checklist, bubbles, typing, no scan bars", () =
   assert.match(app, /class="chat-details"><summary>details<\/summary>/);
   assert.doesNotMatch(app, /work-feed|work-progress/);
 });
+
+test("landing is an interactive team intro, no sample numbers", async () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /Meet your bill team/);
+  assert.match(html, /Introduction only — real work starts when you upload a bill/);
+  for (const key of ["front", "bill", "policy", "claim", "rights"]) {
+    assert.ok(html.includes(`data-intro="${key}"`), key);
+  }
+  for (const q of ["catch", "need", "output"]) {
+    assert.ok(html.includes(`data-intro-q="${q}"`), q);
+  }
+  // Sample verdict numbers appear only after a sample run, never on landing.
+  for (const amount of ["₹23,194", "₹1,05,000", "₹62,364", "₹1,67,364", "Sample verdict"]) {
+    assert.ok(!html.includes(amount), amount);
+  }
+  const { TEAM_INTRO } = await import("../public/agent-orchestration.js");
+  assert.match(TEAM_INTRO.bill.intro, /every charge line/);
+  assert.match(TEAM_INTRO.bill.catch, /Duplicates, unclear entries/);
+  assert.match(TEAM_INTRO.policy.intro, /separate site.*your OK/);
+  assert.match(TEAM_INTRO.claim.need, /only final paid claims count/);
+  assert.match(TEAM_INTRO.rights.need, /Nothing is ever sent without it/);
+  assert.match(TEAM_INTRO.front.output, /One verdict/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /initTeamIntro\(\)/);
+  assert.match(app, /aria-pressed/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.intro-member\[aria-pressed=true\]/);
+  assert.match(css, /\.intro-bubble\{/);
+});
