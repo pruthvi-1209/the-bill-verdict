@@ -237,7 +237,7 @@ ${App.state.claimMailsText}`);
     <div class="work-shell" role="status" aria-label="Your bill team working">
       <div class="work-head"><div><p class="work-eyebrow">${App.esc(title)}</p>
       <h2>${context.mode === "claim-mails" ? "Clara is rescanning your mails." : "Your team is on it."}</h2>
-      <p class="work-front" id="work-front">Farah is gathering the team…</p></div>
+      <p class="work-front" id="work-front">Maya is gathering the team…</p></div>
       <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       <div class="work-desks">
@@ -258,7 +258,7 @@ ${App.state.claimMailsText}`);
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
 
     // Left rail becomes the team chat: same real events, presented as a
-    // team working together. Farah coordinates from the right, desks
+    // team working together. Maya, the manager, coordinates from the right, desks
     // report from the left, typing shows only while a desk truly runs.
     document.body.classList.add("agent-room-on");
     document.body.classList.add("questions-gate");
@@ -340,7 +340,7 @@ ${App.state.claimMailsText}`);
       li.dataset.key = key;
       li.innerHTML = `<span class="team-avatar" data-key="${key}" aria-hidden="true">${botAvatarSvg(key)}</span>
         <div class="chat-main">
-          <p class="chat-meta"><strong>${App.esc(item.who)}</strong><span class="chat-role">${App.esc(member.role)}</span><time>${secs}s</time>${item.kind === "assign" && item.to ? `<span class="chat-to">Farah → ${App.esc(memberOf(item.to).person)}</span>` : ""}</p>
+          <p class="chat-meta"><strong>${App.esc(item.who)}</strong><span class="chat-role">${App.esc(member.role)}</span><time>${secs}s</time>${item.kind === "assign" && item.to ? `<span class="chat-to">Maya → ${App.esc(memberOf(item.to).person)}</span>` : ""}</p>
           <div class="chat-bubble"><p>${App.esc(item.text)}</p>${substeps}${chips ? `<div class="chat-chips">${chips}</div>` : ""}${details}</div>
         </div>`;
       roomFeed.appendChild(li);
@@ -430,7 +430,7 @@ ${App.state.claimMailsText}`);
         outcome = { status: "skipped" };
       } else if (!engine || typeof engine.streamTurn !== "function") {
         outcome = { status: "unavailable", error: "assistant did not load" };
-        addFeed({ who: "Farah · Front Desk", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
+        addFeed({ who: "Maya · Manager (Front Desk)", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
       } else {
         // Queue behind a chat turn the visitor already started.
         const queueDeadline = Date.now() + 90000;
@@ -464,11 +464,11 @@ ${App.state.claimMailsText}`);
           const turn = (async () => {
             try { await runTurn(null); } catch (error) {
               if (!missingDesks(desks).length) throw error;
-              addFeed({ who: "Farah · Front Desk", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
+              addFeed({ who: "Maya · Manager (Front Desk)", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks);
             if (missing.length && !skipped && Date.now() - started < 50000) {
-              addFeed({ who: "Farah · Front Desk", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
+              addFeed({ who: "Maya · Manager (Front Desk)", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
             }
@@ -511,7 +511,7 @@ ${App.state.claimMailsText}`);
     if (elapsedEl) elapsedEl.textContent = finalSecs;
     if (roomElapsed) roomElapsed.textContent = finalSecs;
     App.state.agentOutcome = agentOutcome(desks, { ...outcome, elapsedMs });
-    addFeed({ who: "Farah · Front Desk", key: "front", kind: "summary",
+    addFeed({ who: "Maya · Manager (Front Desk)", key: "front", kind: "summary",
       text: teamClosing(desks, { status: outcome.status, questionsLeft: App.requiredQuestions().length }) });
     if (run === App.state.workRun) syncTeam();
     if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Team chat kept as your audit trail — New bill restores the start screen.`;

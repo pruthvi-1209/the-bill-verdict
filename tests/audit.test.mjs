@@ -224,7 +224,7 @@ test("orchestration prompt forces one parallel batch without bill text", async (
   assert.doesNotMatch(retry, /claim_desk \{/);
 });
 
-test("front desk has no website tools; desks keep theirs", () => {
+test("manager (front desk) has no website tools; desks keep theirs", () => {
   const net = JSON.parse(readFileSync(new URL("../public/bill_verdict.network.json", import.meta.url), "utf8"));
   const front = net.tools.find((t) => t.name === "bill_verdict_assistant");
   assert.ok(front.tools.every((t) => !t.startsWith("website_")));
@@ -270,7 +270,7 @@ test("agent room reuses rail as team chat with real-event feed and new-bill rest
   assert.match(css, /\.agent-room-feed\{[^}]*overflow-y:auto/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /classList\.add\("agent-room-on"\)/);
-  assert.match(app, /Farah →/);
+  assert.match(app, /Maya →/);
 });
 
 test("needs-you queue shows real question cards above Ask", () => {
@@ -400,7 +400,7 @@ test("team chat language comes from real events, tool names behind details", asy
   const intro = applyAgentEvent(desks, { type: "turn.started" }, 0).feed;
   assert.equal(intro.key, "front");
   assert.match(intro.text, /Team, we have a bill to check/);
-  // Delegation becomes an Farah assignment, not a scan log line.
+  // Delegation becomes a Maya assignment, not a scan log line.
   const assign = applyAgentEvent(desks,
     { type: "tool.started", source: { agent: "bill_verdict_assistant" }, tool: { name: "bill_desk" } }, 1000).feed;
   assert.equal(assign.kind, "assign");
@@ -493,7 +493,7 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
   const { TEAM, DESKS, TEAM_INTRO, botAvatarSvg, teamMember } =
     await import("../public/agent-orchestration.js");
   assert.deepEqual(TEAM.map((m) => [m.person, m.desk]), [
-    ["Farah", "Front Desk"], ["Bina", "Bill Desk"], ["Pia", "Policy Desk"],
+    ["Maya", "Manager (Front Desk)"], ["Bina", "Bill Desk"], ["Pia", "Policy Desk"],
     ["Clara", "Claim Desk"], ["Rhea", "Rights Desk"],
   ]);
   assert.deepEqual(DESKS.map((d) => d.agent),
@@ -503,15 +503,17 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
     assert.match(TEAM_INTRO[m.key].intro, new RegExp(`I'm ${m.person}`));
     const svg = botAvatarSvg(m.key, { label: true });
     assert.match(svg, /class="bot-avatar"/);
-    assert.match(svg, new RegExp(`aria-label="${m.person}, ${m.desk} bot avatar"`));
+    assert.ok(svg.includes(`aria-label="${m.person}, ${m.desk} bot avatar"`));
     assert.match(svg, /<rect x="11" y="11" width="26" height="26" rx="9\.5"/); // bot head
     assert.match(svg, /<circle cx="36" cy="36" r="8"/); // role badge
   }
   assert.match(botAvatarSvg("front"), /M13\.5 23a10\.5/); // headset
   assert.match(botAvatarSvg("claim"), /₹/); // rupee coin
   assert.equal(teamMember("policy").person, "Pia");
+  assert.equal(TEAM_INTRO.front.intro,
+    "I'm Maya, your manager. I assign the team, collect your answers, and give one verdict.");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  for (const name of ["Farah", "Bina", "Pia", "Clara", "Rhea"]) assert.ok(html.includes(name), name);
+  for (const name of ["Maya", "Bina", "Pia", "Clara", "Rhea"]) assert.ok(html.includes(name), name);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /hydrateBotAvatars\(\)/);
   assert.match(app, /botAvatarSvg\(d\.key\)/);

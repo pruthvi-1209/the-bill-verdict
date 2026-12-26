@@ -365,7 +365,7 @@ body>dialog button{margin-right:8px}
 .tab-panel:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 
 /* Team chat: left rail becomes a team working together, not a scan log.
-   Farah coordinates from the right; desks report from the left. */
+   Maya, the manager, coordinates from the right; desks report from the left. */
 .agent-room{display:none;flex-direction:column;min-height:0;flex:1 1 auto}
 body.agent-room-on .rail-hero{display:none}
 body.agent-room-on .agent-room{display:flex}
