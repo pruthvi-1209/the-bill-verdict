@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226o/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226o/);
+  assert.match(html, /styles\.css\?v=20261226p/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226p/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226o"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226p"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226o"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226o/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226p"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226p/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1079,4 +1079,12 @@ test("verdict one column: status strip kept, Manager below; policy-fail estimate
   assert.match(app, /Estimated payout — code estimate/);
   assert.match(app, /not an insurer approval or sign-off/);
   assert.doesNotMatch(app, /code verdict is exact/);
+});
+
+test("Manager chat flows below verdict without sticky overlay; soft blue visible", () => {
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /body\.verdict-revealed \.app-shell\{[\s\S]*grid-template-rows:auto auto!important[\s\S]*overflow-y:auto!important/);
+  assert.match(css, /body\.verdict-revealed \.workspace,\s*body\.verdict-revealed \.assistant\{[\s\S]*position:static!important/);
+  assert.match(css, /body\.verdict-revealed\[data-view=verdict\] \.assistant\{display:flex!important\}/);
+  assert.match(css, /background:#dbeafe!important;color:#17365d!important;\s*border:1px solid #bfdbfe!important/);
 });
