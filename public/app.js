@@ -868,8 +868,9 @@ ${App.state.claimMailsText}`);
   static teamComposer() {
     return `<form class="team-composer" data-tag-composer>
       <label class="sr-only" for="team-tag-input">Message your team. Type @ to tag an agent.</label>
-      <input id="team-tag-input" data-tag-input autocomplete="off" placeholder="Message team… type @ to tag an agent">
-      <button type="submit" class="cta">Send</button>
+      <input id="team-tag-input" data-tag-input autocomplete="off" placeholder="@Bill Desk why is this charge questionable?">
+      <button type="submit" class="cta team-send">Send</button>
+      <div class="tag-pills" aria-label="Tag an agent">${TEAM.map((m) => `<button type="button" data-tag-pill="${m.key}">@${m.label}</button>`).join("")}</div>
     </form>`;
   }
 
@@ -972,6 +973,11 @@ ${App.state.claimMailsText}`);
     form.dataset.bound = "1";
     const input = form.querySelector("[data-tag-input]");
     App.attachTagPicker(input);
+    form.querySelectorAll("[data-tag-pill]").forEach((b) => b.addEventListener("click", () => {
+      const member = teamMember(b.dataset.tagPill);
+      input.value = `@${member.label} `;
+      input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+    }));
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const raw = input.value.trim(); if (!raw) return;
