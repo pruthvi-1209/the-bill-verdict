@@ -915,12 +915,12 @@ test("no network graph lines or pulses; bots clean with status glow", () => {
 test("approved neutral premium landing and pause card, no extra colours", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(html, /Know your hospital bill before you pay\./);
-  assert.match(html, /Upload your hospital bill\. Your team checks every charge and your insurance cover\./);
+  assert.match(html, /Your hospital bill, checked by a team\./);
+  assert.match(html, /Upload once\. Get one verdict\./);
   assert.match(html, /<title>The Bill Verdict — Hospital Bill &amp; Insurance Checker<\/title>/);
   assert.doesNotMatch(html, /Introduction only|Meet your bill team|Tap a member/);
   assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) \.rail-scroll\{[^}]*text-align:center/);
-  assert.match(css, /\.team-intro\[data-mode=network\] \.node-front\{left:50%;top:70%/);
+  assert.match(css, /\.team-intro\[data-mode=network\] \.node-front\{left:50%\}/);
   assert.match(css, /\.intro-name\{[^}]*backdrop-filter:blur/); // glass role pills
   assert.match(css, /\.intro-member \.status-dot\{/);
   assert.match(css, /\.team-pause\{[^}]*background:#fff;border:1px solid var\(--line\)/);
@@ -934,8 +934,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226e/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226e/);
+  assert.match(html, /styles\.css\?v=20261226f/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226f/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -954,9 +954,12 @@ test("landing matches approved sample proportions", () => {
   assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) \.brand-mark\{display:none\}/);
   assert.match(css, /\.rail-hero\{flex-direction:row;flex-wrap:wrap/); // Upload + Try sample side by side
   assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) #bill-status\{display:none\}/);
-  assert.match(css, /\.node-policy\{left:33%;top:40%\}/); // Policy/Claim higher behind
-  assert.match(css, /\.node-bill\{left:13%;top:60%\}/); // Bill/Rights lower sides
-  assert.match(css, /\.node-front \.team-avatar\{width:142px;height:180px\}/); // Manager front, larger
+  assert.match(css, /\.node-policy\{left:30%\}/); // B Team Line row
+  assert.match(css, /\.node-bill\{left:10%\}/);
+  assert.match(css, /\.node-claim\{left:70%\}/);
+  assert.match(css, /\.node-rights\{left:90%\}/);
+  assert.match(css, /\.team-intro\[data-mode=network\] \.intro-member\{top:auto;bottom:7%;transform:translateX\(-50%\)\}/); // one baseline
+  assert.match(css, /\.node-front \.team-avatar\{width:148px;height:188px\}/); // Manager centre, larger
 });
 
 test("transparent bots, no idle swing, clean intro rail, retry keeps chat", () => {
