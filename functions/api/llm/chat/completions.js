@@ -110,7 +110,9 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
     }),
     sleep(budget).then(() => { throw new Error("Workers AI timed out"); }),
   ]);
-  const toolCalls = (result?.tool_calls || []).map((tc, i) => ({
+  const choice = result?.choices?.[0]?.message || {};
+  const responseText = result?.response || choice.content || "";
+  const toolCalls = (result?.tool_calls || choice.tool_calls || []).map((tc, i) => ({
     index: i,
     id: tc.id || `call_${i}`,
     type: "function",
@@ -121,9 +123,9 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
         : JSON.stringify(tc.function?.arguments ?? tc.arguments ?? {}),
     },
   })).filter((tc) => tc.function.name);
-  if (!result?.response && !toolCalls.length) throw new Error("Workers AI returned an empty response");
+  if (!responseText && !toolCalls.length) throw new Error("Workers AI returned an empty response");
   const delta = {};
-  if (result?.response) delta.content = String(result.response);
+  if (responseText) delta.content = String(responseText);
   if (toolCalls.length) delta.tool_calls = toolCalls;
   const chunk = { choices: [{ delta, finish_reason: toolCalls.length ? "tool_calls" : "stop" }] };
   return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {

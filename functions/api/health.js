@@ -20,7 +20,7 @@ export async function onRequestGet({ request, env }) {
           env.AI.run(health.providers.workers_ai.model, { messages: [{ role: "user", content: "Reply with OK only." }], max_tokens: 4 }),
           new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 12000)),
         ]);
-        health.probe = { provider: "workers-ai", ok: !!(result?.response || result?.tool_calls?.length), ms: Date.now() - started };
+        health.probe = { provider: "workers-ai", ok: !!(result?.response || result?.choices?.[0]?.message?.content || result?.tool_calls?.length || result?.choices?.[0]?.message?.tool_calls?.length), ms: Date.now() - started };
       } catch (error) {
         health.probe = { provider: "workers-ai", ok: false, ms: Date.now() - started, error: String(error?.message || error).slice(0, 160) };
       }
