@@ -265,9 +265,16 @@ ${App.state.claimMailsText}`);
       const banner = document.querySelector("#evidence-banner");
       banner.hidden = false; banner.textContent = `Line ${ids.join(" & ")} ↓`;
       const panel = document.querySelector('[data-panel="Bill"]');
-      const line = document.querySelector(`#bill-line-${ids[0]}`);
-      if (panel && line) requestAnimationFrame(() => {
-        const top = panel.scrollTop + line.getBoundingClientRect().top - panel.getBoundingClientRect().top - 64;
+      const first = document.querySelector(`#bill-line-${ids[0]}`);
+      const last = document.querySelector(`#bill-line-${ids[ids.length - 1]}`);
+      if (panel && first && last) requestAnimationFrame(() => {
+        const panelRect = panel.getBoundingClientRect();
+        const firstTop = panel.scrollTop + first.getBoundingClientRect().top - panelRect.top;
+        const lastBottom = panel.scrollTop + last.getBoundingClientRect().bottom - panelRect.top;
+        const pairHeight = lastBottom - firstTop;
+        const top = pairHeight <= panel.clientHeight
+          ? firstTop - Math.max(12, (panel.clientHeight - pairHeight) / 2)
+          : firstTop - 12;
         panel.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
       });
     });
