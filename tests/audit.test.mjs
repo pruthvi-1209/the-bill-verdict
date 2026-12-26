@@ -469,7 +469,7 @@ test("team chat language comes from real events, tool names behind details", asy
   assert.match(closing, /Bill Desk, Rights Desk reported in/);
   assert.match(closing, /Policy Desk was declined/);
   assert.match(closing, /Claim Desk couldn't finish/);
-  assert.match(closing, /Answer the question on the right/);
+  assert.match(closing, /Answer the question in the centre/);
   assert.match(teamClosing(desks, { status: "skipped" }), /skipped the team check/);
 });
 
@@ -769,7 +769,7 @@ test("live defects: peer name, terminal desks, verdict guard, Gemini primary, av
   assert.match(proxy, /X-BillVerdict-Provider": "openrouter-free"/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /settleDeskStates\(desks, outcome\.status\)/);
-  assert.match(app, /resolve\("timeout"\), 28000/); // fail-fast, no 56s wait
+  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting\) activeMs/); // fail-fast, no 56s wait
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.team-members li\{overflow:hidden\}/);
   assert.match(css, /\.work-avatar\{overflow:hidden/);
@@ -933,15 +933,15 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226g/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226g/);
+  assert.match(html, /styles\.css\?v=20261226h/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226h/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
   assert.match(css, /body\.agent-room-on:not\(\.verdict-revealed\) \.assistant\{display:none!important\}/);
   assert.match(css, /\.work-desks\{grid-template-columns:repeat\(4,minmax\(150px,1fr\)\)\}/);
   assert.match(css, /\.work-desk-top strong\{white-space:normal;overflow-wrap:normal;word-break:normal/);
-  assert.match(app, /resolve\("timeout"\), 28000/);
+  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting\) activeMs/);
   assert.match(app, /only \? 12000 : 8000/);
   assert.match(css, /html,body,\.topbar,\.app-shell,\.rail,\.workspace,\.empty-state,\.team-intro,\.team-stage\{background:#fbfbfd\}/);
   assert.match(css, /\.team-intro \.team-avatar\{background:transparent;box-shadow:none\}/);
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226g"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226h"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -993,4 +993,13 @@ test("intro messages are detailed and specific", () => {
   const orch = readFileSync(new URL("../public/agent-orchestration.js", import.meta.url), "utf8");
   for (const phrase of ["same pharmacy batch billed twice","room rent above your daily limit","duplicate settlement mails","IRDAI Bima Bharosa","required answers are clear"]) assert.match(orch, new RegExp(phrase));
   assert.doesNotMatch(orch, /simple card on the right/);
+});
+
+
+test("consent pause pauses deadline; centre helper; no faint outlines; cards fit short screen", () => {
+  const orch = readFileSync(new URL("../public/agent-orchestration.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(orch, /on the right/);
+  assert.match(css, /\[data-bot-state=listening\] \.bot-orbit,\[data-bot-state=talking\] \.bot-orbit\{display:none!important\}/);
+  assert.match(css, /@media\(max-height:800px\)\{[\s\S]*\.work-shell\{[^}]*overflow-y:auto/);
 });

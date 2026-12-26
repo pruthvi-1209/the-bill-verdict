@@ -576,11 +576,23 @@ ${App.state.claimMailsText}`);
               lockChat(false);
             }
           });
+          // 28s of agent work, not wall time: consent pause truly pauses
+          // the deadline while the user decides.
+          const deadline = new Promise((resolve) => {
+            let activeMs = 0; let last = Date.now();
+            const tick = setInterval(() => {
+              const now = Date.now();
+              if (!App.state.consentWaiting) activeMs += now - last;
+              last = now;
+              if (activeMs >= 28000) { clearInterval(tick); resolve("timeout"); }
+            }, 250);
+            turn.finally(() => clearInterval(tick));
+          });
           const raced = await Promise.race([
             turn.then(() => "completed", (error) => ({ error })),
             skipPromise,
             terminalPromise,
-            new Promise((resolve) => setTimeout(() => resolve("timeout"), 28000)),
+            deadline,
           ]);
           if (raced === "terminal") outcome = App.state.quotaExhausted
             ? { status: "failed", error: "Free AI quota ran out" }

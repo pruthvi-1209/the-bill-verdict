@@ -210,7 +210,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
       d.action = "Paused — Policy Desk is waiting for your OK.";
       d.startedAt = d.startedAt || now;
     }
-    return { key: "policy", feed: { who: "Manager", key: "front", kind: "pause", text: "Quick pause: Policy Desk works from a separate site, so we need your OK before contacting them. The rest of the team keeps going — your answer card is on the right." } };
+    return { key: "policy", feed: { who: "Manager", key: "front", kind: "pause", text: "Quick pause: Policy Desk works from a separate site, so we need your OK before contacting them. The rest of the team keeps going — answer in the centre card below." } };
   }
   if (event.type === "consent.decision") {
     const d = desks.policy;
@@ -373,7 +373,7 @@ export function teamClosing(desks, { status = "completed", questionsLeft = 0 } =
   if (missing.length) parts.push(`${missing.join(", ")} did not report`);
   const roll = parts.length ? `${parts.join("; ")}.` : "The team could not report this time.";
   return questionsLeft > 0
-    ? `${roll} Answer the question${questionsLeft === 1 ? "" : "s"} on the right and the verdict is yours.`
+    ? `${roll} Answer the question${questionsLeft === 1 ? "" : "s"} in the centre and the verdict is yours.`
     : `${roll} The verdict is ready.`;
 }
 

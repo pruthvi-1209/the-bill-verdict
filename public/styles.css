@@ -1040,3 +1040,15 @@ body.assistant-hidden:not(.agent-room-on) .team-stage{width:min(980px,100%)}
   .team-intro[data-mode=intro] .node-front .team-avatar{width:38px;height:49px}
   .team-intro[data-mode=intro] .intro-name{font-size:10px;padding:3px 6px}
 }
+
+/* Pause/card polish (2026-12-26h): no faint circular bot outlines;
+   desk card row fully visible at 1440x732. */
+[data-bot-state=listening] .bot-orbit,[data-bot-state=talking] .bot-orbit{display:none!important}
+.node-platform{display:none!important}
+@media(max-height:800px){
+  .work-shell{height:100%;overflow-y:auto;overflow-x:hidden;padding:12px 14px 18px;scroll-padding-bottom:18px}
+  .work-desks{gap:8px;margin-bottom:10px}
+  .work-desk{min-height:0;max-height:118px;padding:8px 10px}
+  .work-avatar{width:36px;height:46px}
+  .team-chat-feed{min-height:150px}
+}
