@@ -8,7 +8,7 @@ const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPerc
 export class App {
   static state = {
     version: 0, billText: "", claimMailsText: "", claimMails: null, policy: null, definitions: {}, notes: {}, flags: {},
-    audit: null, grievance: "", sentLog: [], consentLog: [], activeTab: "Findings",
+    audit: null, grievance: "", sentLog: [], consentLog: [], activeTab: "Review action",
     workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
     consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
     gateActive: false, gateTotal: 0, gateSeen: {}, fallbackChosen: false, agentTurnEnded: false,
@@ -110,7 +110,7 @@ ${App.state.claimMailsText}`);
       App.state.grievance = draftGrievance(App.state.audit, notes);
       App.state.version++;
       if (typeof document !== "undefined" && !App.state.suppressRender && !App.state.agentRunning) App.render();
-      return { ok: true, version: App.state.version, draftReady: true, draftShownOnPage: "Action tab", questionable: App.state.audit.questionable, hospitalEmail: App.state.audit.hospitalEmail || null, approvalRequired: true, note: "Exact letter is on the Action tab for visitor approval. Nothing sent." };
+      return { ok: true, version: App.state.version, draftReady: true, draftShownOnPage: "Review action", questionable: App.state.audit.questionable, hospitalEmail: App.state.audit.hospitalEmail || null, approvalRequired: true, note: "Exact letter is in Review action for visitor approval. Nothing sent." };
     },
     checkSendGrievance(args = {}) {
       const email = String(args.hospitalEmail || App.state.audit?.hospitalEmail || "").trim();
@@ -648,6 +648,7 @@ ${App.state.claimMailsText}`);
     App.state.lastAgentContext = context;
     App.syncGate();
     App.renderNeedsYou();
+    if (App.state.agentTurnEnded && App.state.gateActive) App.maybeReveal(); // fallback/quota: Show verdict bar must appear
     return outcome;
   }
 
@@ -669,7 +670,7 @@ ${App.state.claimMailsText}`);
     if (App.state.consentWaiting) ids.push("consent");
     if (a) {
       for (const l of a.lines.filter((x) => x.unclear && !App.state.definitions[x.id] && !App.state.flags[`line-${x.id}`])) ids.push(`unclear-${l.id}`);
-      if (!App.state.quotaExhausted && /could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !App.state.dismissedQuestions.retry && App.state.agentTurnEnded && !App.state.consentWaiting) ids.push("retry");
+      if (!App.state.quotaExhausted && !App.state.fallbackChosen && /could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !App.state.dismissedQuestions.retry && App.state.agentTurnEnded && !App.state.consentWaiting) ids.push("retry");
     }
     return ids;
   }
@@ -894,7 +895,7 @@ ${App.state.claimMailsText}`);
       return `Bill ${App.inr(a.computedTotal)}${cuts.length ? ` minus ${cuts.join(", ")}` : ""} = ${policyFailed ? "estimated payout (code estimate from your bill and policy terms; Policy Desk could not finish, so this is not an insurer approval or sign-off)" : "insurance may pay"} ${App.inr(i.expectedPayout)}; ${policyFailed ? "estimated " : ""}from your pocket ${App.inr(i.pocket ?? Math.max(0, a.computedTotal - i.expectedPayout))}. Remaining cover ${App.inr(i.remainingSumInsured)}.`;
     }
     return a.questionable > 0
-      ? `Next: review the ${App.inr(a.questionable)} questionable charges in Findings, then approve the exact grievance letter in the Action tab. Nothing sends without your approval.`
+      ? `Next: review the ${App.inr(a.questionable)} questionable charges in Review action, then approve the exact grievance letter there. Nothing sends without your approval.`
       : "Next: keep the bill and discharge summary ready for the claim; no grievance is needed for these charges.";
   }
 
@@ -1135,10 +1136,10 @@ ${App.state.claimMailsText}`);
         body: `<div class="q-actions"><button type="button" class="cta" data-q-sharpen>Add claim mails / policy</button>
           <button type="button" data-q-dismiss="sharpen">Not now</button></div>` });
       if (!App.state.gateActive && App.state.agentTurnEnded && !App.state.agentRunning && App.state.deskStates && a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", asker: "rights", title: "Approve the grievance letter?",
-        why: App.state.deskStates?.rights?.state === "done" ? "Rights Desk prepared it. Nothing sends without your exact approval in the Action tab." : "Rights Desk did not report, so the code draft is ready instead. Nothing sends without your exact approval in the Action tab.",
+        why: App.state.deskStates?.rights?.state === "done" ? "Rights Desk prepared it. Nothing sends without your exact approval in Review action." : "Rights Desk did not report, so the code draft is ready instead. Nothing sends without your exact approval in Review action.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
           <button type="button" data-q-dismiss="approval">Not now</button></div>` });
-      if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded && (!App.state.quotaExhausted || !App.state.gateActive)) {
+      if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && !App.state.fallbackChosen && App.state.agentTurnEnded && (!App.state.quotaExhausted || !App.state.gateActive)) {
         cards.push(App.state.quotaExhausted
           ? { id: "retry", title: "Free AI quota used up today",
               why: "Free AI quota ran out across the fallback providers, so some desks could not report — retrying would not help. The verdict shown is a code estimate from your bill and the policy terms provided — not an insurer approval or sign-off. Add your own free key in Model settings, or try again tomorrow. Note: Gemini free-tier prompts may be used by Google to improve its products; we send audit summaries, not your raw bill file.",
@@ -1223,7 +1224,7 @@ ${App.state.claimMailsText}`);
     if (sharpen) sharpen.onclick = () => App.openDocuments();
     const review = host.querySelector("[data-q-review]");
     if (review) review.onclick = () => {
-      App.state.activeTab = "Action"; App.render();
+      App.state.activeTab = "Review action"; App.state.reviewLetterOpen = true; App.render();
       if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
       document.querySelector("#grievance")?.focus();
     };
@@ -1296,8 +1297,9 @@ ${App.state.claimMailsText}`);
     }
     App.initManagerChips(); // rebind if DOM was replaced; idempotent
     const conf = a.confidence;
-    const tabs = ["Findings", "Bill", "Insurance", "Claim", "Action"];
-    if (!tabs.includes(App.state.activeTab)) App.state.activeTab = "Findings";
+    const tabs = ["Review action", "See bill", "Insurance"];
+    const tabPanels = { "Review action": ["Findings", "Action"], "See bill": ["Bill"], "Insurance": ["Insurance", "Claim"] };
+    if (!tabs.includes(App.state.activeTab)) App.state.activeTab = "Review action";
     const activeTab = App.state.activeTab;
     const questionableCount = a.findings.filter((f) => f.verdict === "questionable").length;
     const documentsHave = a.documents.filter((d) => d.status === "have").length;
@@ -1318,22 +1320,19 @@ ${App.state.claimMailsText}`);
     out.innerHTML = `
     ${App.statusStrip()}
     <div class="verdict-shell" role="region" aria-label="The Bill Verdict result">
-      <div class="verdict-hero">
-        <div class="card-top"><span>${a.questionable ? "Question before you pay" : "All clear"}</span><span class="confidence-chip">${App.state.sourceLabel ? `${App.esc(App.state.sourceLabel)} · ` : ""}${conf}% confidence</span></div>
-        <p class="card-label">Questionable</p>
+      <div class="verdict-hero premium-hero">
+        <p class="hero-kicker">${a.questionable ? "Do not pay yet" : "All clear"}</p>
         <p class="card-hero-number ${a.questionable ? "bad" : "good"}" data-count="${a.questionable}">${App.inr(a.questionable)}</p>
-        <div class="card-stats">
-          <div><span>${policyFailed ? "Estimated payout — code estimate" : "Insurance may pay"}</span><strong data-count="${a.insurance.expectedPayout}">${App.inr(a.insurance.expectedPayout)}</strong></div>
+        <p class="hero-copy">${a.questionable ? "Question the hospital first.<br>Your grievance is ready." : "No questionable charges found in this bill."}</p>
+        <p><span class="insurance-pill">${policyFailed ? "Estimated payout — code estimate" : "Insurance may pay"} ${App.inr(a.insurance.expectedPayout)}</span></p>
+        <div class="hero-split">
           <div><span>${policyFailed ? "Estimated from your pocket" : "From your pocket"}</span><strong data-count="${a.insurance.pocket}">${App.inr(a.insurance.pocket)}</strong></div>
           <div><span>Total bill</span><strong data-count="${a.computedTotal}">${App.inr(a.computedTotal)}</strong></div>
         </div>
-        ${policyFailed ? `<p class="policy-fallback-caveat"><strong>Policy Desk could not finish</strong> (free AI quota / limit), so this payout is an <strong>estimate calculated by code from your bill and the policy terms provided</strong> — not an insurer approval or sign-off. The insurer's final settlement can differ.</p>` : ""}
-        ${App.state.agentOutcome ? `<p class="agent-outcome">${App.esc(App.state.agentOutcome)}</p>` : ""}
-        <div class="card-desks">${DESKS.map((d) => {
-          const st = App.state.deskStates?.[d.key]?.state;
-          const mark = deskChipMark(st);
-          return `<span>${d.desk} ${mark}</span>`;
-        }).join("")}<span class="desk-note">${questionableCount} to question · ${documentsHave}/${a.documents.length} docs</span></div>
+        <p class="hero-meta">${App.state.sourceLabel ? `${App.esc(App.state.sourceLabel)} · ` : ""}${conf}% confidence · ${questionableCount} to question · ${documentsHave}/${a.documents.length} docs</p>
+        <div class="card-desks">${DESKS.map((d) => `<span>${d.desk} ${deskChipMark(App.state.deskStates?.[d.key]?.state)}</span>`).join("")}</div>
+        ${policyFailed ? `<p class="policy-fallback-caveat"><strong>Policy Desk could not finish</strong>${App.state.quotaExhausted ? " (free AI quota / limit)" : ""}, so this payout is an <strong>estimate calculated by code from your bill and the policy terms provided</strong> — not an insurer approval or sign-off. The insurer's final settlement can differ.</p>` : ""}
+        ${App.state.quotaExhausted ? `<p class="quota-note">Free AI quota used up today — some desks could not report, so this is a code-checked verdict. Retrying will not help today; add your own free key or try again tomorrow. <button type="button" class="text-link" data-byok-hero>Add your own key</button></p>` : App.state.agentOutcome ? `<p class="agent-outcome">${App.esc(App.state.agentOutcome)}</p>` : ""}
         ${(a.advanceReceived || a.preauthorisedAmount || a.netPayable) ? `<p class="hero-foot">${[a.advanceReceived ? `Advance ${App.inr(a.advanceReceived)}` : "", a.preauthorisedAmount ? `Pre-approved ${App.inr(a.preauthorisedAmount)}` : "", a.netPayable ? `Net on bill ${App.inr(a.netPayable)}` : ""].filter(Boolean).join(" · ")}</p>` : ""}
       </div>
 
@@ -1341,7 +1340,7 @@ ${App.state.claimMailsText}`);
         ${tabs.map((t) => `<button role="tab" data-tab="${t}" aria-selected="${t === activeTab}">${t}</button>`).join("")}
       </div>
 
-      <section class="tab-panel" tabindex="0" data-panel="Findings" ${activeTab === "Findings" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Findings" ${tabPanels[activeTab].includes("Findings") ? "" : "hidden"}>
         <div class="section-head"><h3>Question these</h3><span class="section-badge">${App.inr(a.questionable)}</span></div>
         ${a.findings.map((f, index) => `<details class="finding ${f.verdict.replace(" ", "-")}" id="finding-${f.id}">
           <summary><span><strong>${App.termLinks(f.title)}</strong><small>Bill line ${f.lineIds.join(" & ")}</small></span><span class="finding-amount">${f.amount ? App.inr(f.amount) : "—"}<em class="pill">${f.verdict}</em></span></summary>
@@ -1363,11 +1362,11 @@ ${App.state.claimMailsText}`);
         <div class="savings-grid">${a.savings.map((s) => `<article class="mini-card"><strong>₹</strong><p>${App.esc(s)}</p></article>`).join("")}</div></details>
       </section>
 
-      <section class="tab-panel" tabindex="0" data-panel="Bill" ${activeTab === "Bill" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Bill" ${tabPanels[activeTab].includes("Bill") ? "" : "hidden"}>
         <div class="section-head"><h3>Bill</h3><span class="section-badge">${a.lines.length} lines</span></div>
         <p id="evidence-banner" class="evidence-banner" hidden></p>
         <ol class="bill-lines">${a.lines.map((l) => `<li id="bill-line-${l.id}" class="${l.unclear ? "unclear" : ""}">
-          <span class="line-main"><small>Line ${l.id} · ${App.esc(l.category)}</small><strong>${App.termLinks(l.label)}</strong>${l.userDefinition ? `<em>You defined: ${App.esc(l.userDefinition)}</em>` : ""}</span>
+          <span class="line-main"><small>Line ${l.id} · ${App.esc(l.category)}</small><strong>${App.termLinks(l.label)}</strong>${a.findings.filter((f) => f.verdict === "questionable" && f.lineIds.includes(l.id)).map((f) => `<span class="evidence-badge">${App.esc(f.title)} · ${App.inr(f.amount)}</span>`).join("")}${l.userDefinition ? `<em>You defined: ${App.esc(l.userDefinition)}</em>` : ""}</span>
           <strong class="line-amount">${App.inr(l.amount)}</strong>
           ${l.unclear ? `<div class="define"><p><strong>What is this?</strong> We won’t guess.</p>
             <div class="chip-row" aria-label="Quick definitions">
@@ -1379,7 +1378,7 @@ ${App.state.claimMailsText}`);
         </li>`).join("")}</ol>
       </section>
 
-      <section class="tab-panel" tabindex="0" data-panel="Insurance" ${activeTab === "Insurance" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Insurance" ${tabPanels[activeTab].includes("Insurance") ? "" : "hidden"}>
         <div class="section-head"><h3>Insurance</h3><span class="section-actions"><button type="button" class="text-link add-documents" data-add-documents>Add documents</button><span class="section-badge">${App.inr(a.insurance.expectedPayout)}</span></span></div>
         <div class="insurance-grid">
           <article class="mini-card"><span>Sum insured</span><strong>${App.inr(a.policy.sumInsured)}</strong></article>
@@ -1396,7 +1395,7 @@ ${App.state.claimMailsText}`);
         <p class="muted small">Policy Desk asks consent before contact.</p>
       </section>
 
-      <section class="tab-panel" tabindex="0" data-panel="Claim" ${activeTab === "Claim" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Claim" ${tabPanels[activeTab].includes("Claim") ? "" : "hidden"}>
         <div class="section-head"><h3>Claim</h3><span class="section-badge">${documentsHave}/${a.documents.length} ready</span></div>
         
         <div class="document-list">${a.documents.map((d, i) => `<article class="document ${d.status}">
@@ -1407,17 +1406,28 @@ ${App.state.claimMailsText}`);
         <div class="glossary-grid">${glossaryKeys.map((key) => `<button type="button" class="glossary-card term" data-term="${key}"><strong>${App.esc(TERMS[key].title)}</strong><span>›</span></button>`).join("")}</div>
       </section>
 
-      <section class="tab-panel" tabindex="0" data-panel="Action" ${activeTab === "Action" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Action" ${tabPanels[activeTab].includes("Action") ? "" : "hidden"}>
         <div class="section-head"><h3>Action</h3><span class="section-badge">You approve first</span></div>
         <details class="fold"><summary>Your notes & flags (${auditTrail.length})</summary>
         ${auditTrail.length ? `<ul class="audit-trail">${auditTrail.map((item) => `<li><strong>${App.esc(item.kind)}</strong><span>${App.esc(item.target)}</span><p>${App.esc(item.text)}</p></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`}</details>
         <h3 class="fold-h">Grievance</h3>
+        <div class="grievance-summary">
+          ${a.findings.filter((f) => f.verdict === "questionable").map((f) => `<div class="summary-row"><span>${App.esc(f.title)}<small>Bill line ${f.lineIds.join(" & ")}</small></span><strong>${App.inr(f.amount)}</strong></div>`).join("") || "<p>No questionable charges — no grievance needed.</p>"}
+          <div class="summary-row total"><span>Total questioned</span><strong>${App.inr(a.questionable)}</strong></div>
+          <p class="muted">Nothing sends without your approval.</p>
+          <button type="button" class="cta" data-review-letter>Review before sending</button>
+        </div>
+        <div id="letter-review" ${App.state.reviewLetterOpen ? "" : "hidden"}>
+        <h3 class="fold-h">Review before sending</h3>
         <label>Hospital email <input id="hospital-email" type="email" value="${App.esc(App.state.hospitalEmailOverride || a.hospitalEmail || "")}"></label>
         <textarea id="grievance" rows="9">${App.esc(App.state.grievance || "")}</textarea>
         <div class="action-footer">
-        <label class="approval-check"><input type="checkbox" id="grievance-approved"> I approve this exact letter.</label>
-        <div class="row"><button id="draft-btn">Redraft</button>
-        <button id="send-btn" class="cta" disabled>Open my mail app</button></div>
+        <label class="approval-check"><input type="checkbox" id="grievance-approved"> I approve this exact letter</label>
+        <div class="row"><button id="send-btn" class="cta" disabled>Approve &amp; send</button>
+        <button type="button" id="edit-letter-btn">Edit letter</button>
+        <button id="draft-btn">Redraft</button></div>
+        <p class="muted small">Approve &amp; send stays disabled until you tick approval. It opens your mail app with this exact letter — you press send there.</p>
+        </div>
         </div>
         ${mailto ? `<p><a href="${mailto}">Open draft ›</a></p>` : ""}
         <details class="fold"><summary>If they don’t fix it</summary>
@@ -1429,6 +1439,13 @@ ${App.state.claimMailsText}`);
           <li>Policy Desk (Policy Desk peer): only after consent; private context fields named in the network file only.</li>
           <li>Notes: ${Object.keys(App.state.notes).length}, flags: ${Object.keys(App.state.flags).length}, definitions: ${Object.keys(App.state.definitions).length}. Sent log: ${App.state.sentLog.length} mail draft(s), no silent sending.</li>
         </ul></details>
+      </section>
+
+      <section class="verdict-chat" aria-label="Chat with your team">
+        <ol id="team-chat-feed" class="agent-room-feed team-chat-feed verdict-chat-feed" aria-live="polite" aria-label="Team chat">
+          <li class="chat-msg from-front"><div class="chat-main"><p class="chat-meta"><strong>Manager</strong></p><div class="chat-bubble"><p>I have the full verdict. Ask me, or tag any desk with @.</p></div></div></li>
+        </ol>
+        ${App.teamComposer()}
       </section>
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
@@ -1446,13 +1463,26 @@ ${App.state.claimMailsText}`);
   }
 
   static wireResult() {
+    App.bindTeamComposer(document); // chat access under every verdict tab
     document.querySelector("[data-add-documents]")?.addEventListener("click", () => App.openDocuments());
+    document.querySelector("[data-review-letter]")?.addEventListener("click", () => {
+      App.state.reviewLetterOpen = true;
+      const letter = document.querySelector("#letter-review");
+      if (letter) { letter.hidden = false; letter.scrollIntoView({ block: "start" }); }
+      document.querySelector("#grievance-approved")?.focus();
+    });
+    document.querySelector("[data-byok-hero]")?.addEventListener("click", () => {
+      document.body.classList.add("show-assistant-settings");
+      document.body.classList.remove("assistant-hidden");
+      const settings = document.querySelector(".assistant-settings");
+      if (settings) { settings.open = true; settings.scrollIntoView({ block: "center" }); }
+    });
     const tabButtons = [...document.querySelectorAll("[data-tab]")];
     tabButtons.forEach((b, index) => {
       b.onclick = () => {
         App.state.activeTab = b.dataset.tab;
         tabButtons.forEach((x) => x.setAttribute("aria-selected", x === b));
-        document.querySelectorAll("[data-panel]").forEach((p) => p.hidden = p.dataset.panel !== b.dataset.tab);
+        const map = { "Review action": ["Findings", "Action"], "See bill": ["Bill"], "Insurance": ["Insurance", "Claim"] }; document.querySelectorAll("[data-panel]").forEach((p) => p.hidden = !(map[b.dataset.tab] || []).includes(p.dataset.panel));
       };
       b.onkeydown = (event) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -1463,7 +1493,7 @@ ${App.state.claimMailsText}`);
       };
     });
     document.querySelectorAll("[data-evidence]").forEach((b) => b.onclick = () => {
-      document.querySelector('[data-tab="Bill"]').click();
+      document.querySelector('[data-tab="See bill"]').click();
       const ids = b.dataset.evidence.split(",");
       document.querySelectorAll(".bill-lines li").forEach((li) => li.classList.remove("highlight"));
       ids.forEach((id) => document.querySelector(`#bill-line-${id}`)?.classList.add("highlight"));
@@ -1506,11 +1536,18 @@ ${App.state.claimMailsText}`);
       const text = input.value.trim();
       if (!text) return;
       App.page.addNoteFlag({ target: id, definition: text, category: input.dataset.category || "Miscellaneous" });
-      App.state.activeTab = "Bill";
+      App.state.activeTab = "See bill";
       App.page.runAudit();
       App.page.draftGrievance();
     });
     document.querySelectorAll("[data-flagline]").forEach((b) => b.onclick = () => { App.page.addNoteFlag({ target: `line-${b.dataset.flagline}`, flag: true }); App.render(); });
+    const editLetter = document.querySelector("#edit-letter-btn");
+    if (editLetter) editLetter.onclick = () => {
+      const approvalEl = document.querySelector("#grievance-approved");
+      if (approvalEl) approvalEl.checked = false;
+      const sendEl = document.querySelector("#send-btn"); if (sendEl) sendEl.disabled = true;
+      document.querySelector("#grievance")?.focus();
+    };
     const draft = document.querySelector("#draft-btn");
     if (draft) draft.onclick = () => App.page.draftGrievance();
     const approval = document.querySelector("#grievance-approved");
@@ -1556,7 +1593,7 @@ ${App.state.claimMailsText}`);
     s.consentWaiting = false; s.consentReceipt = ""; s.policyDeclined = false;
     s.gateSeen = {}; s.gateTotal = 0; s.fallbackChosen = false; s.verdictReady = false; s.verdictShown = false;
     s.agentOutcome = ""; s.deskStates = null; s.hospitalEmailOverride = "";
-    s.grievance = ""; s.sentLog = []; s.consentLog = []; s.activeTab = "Findings";
+    s.grievance = ""; s.sentLog = []; s.consentLog = []; s.activeTab = "Review action";
   }
 
   // Team header/checklist back to waiting; chat feed cleared by caller.
@@ -1805,7 +1842,7 @@ ${App.state.claimMailsText}`);
       const policy = parsePolicy(`${billText}\n${claimText}`);
       document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
       document.querySelector("#previous-claims").value = policy.previousClaimsTotal || 0;
-      App.state.activeTab = "Findings";
+      App.state.activeTab = "Review action";
       if (await runFromPage({ sample: true, fresh: true })) setBillStatus("Team done — tap Show verdict in the chat.");
     };
 
