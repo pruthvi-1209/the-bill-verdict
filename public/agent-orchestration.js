@@ -124,6 +124,10 @@ export function humanToolStep(key, toolName) {
 const AGENT_TO_KEY = {
   bill_desk: "bill",
   policy_desk: "policy",
+  // Peer front agent name differs from network/tool name (policy_desk).
+  // Without this, its agent.completed mapped to no desk and settle marked
+  // a successful Policy Desk failed — the live browser defect.
+  policy_desk_agent: "policy",
   claim_desk: "claim",
   rights_desk: "rights",
   bill_verdict_assistant: "front",
@@ -267,7 +271,18 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
     }
     case "tool.completed": {
       const delegated = deskKeyForAgent(toolName);
-      if (delegated && delegated !== "front") return { key, feed: null }; // agent.completed carries the report
+      if (delegated && delegated !== "front") {
+        // agent.completed normally carries the report; this is the belt if
+        // that event's agent name ever differs again. Skipped/declined/error
+        // text is not a report.
+        const preview = cleanPreview(event.resultPreview || "");
+        if (desk && desk.state !== "done" && desk.state !== "declined" && preview
+          && !/^(skipped|error|the user declined)/i.test(preview)) {
+          desk.state = "done"; desk.endedAt = now; desk.result = preview; desk.action = "";
+          return { key, feed: { who: desk.name, key, kind: "report", text: preview } };
+        }
+        return { key, feed: null };
+      }
       if (!desk) return { key, feed: null };
       desk.action = "Putting my finding together…";
       return { key, feed: null }; // typing persists until the desk reports

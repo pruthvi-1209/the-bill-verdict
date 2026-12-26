@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226z/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226z/);
+  assert.match(html, /styles\.css\?v=20261226aa/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226aa/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226z"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226aa"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226z"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226z/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226aa"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226aa/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1219,4 +1219,32 @@ test("Policy reliability: provider race, forced tool shape, honest confidence, c
     assert.equal(res.headers.get("X-BillVerdict-Provider"), "workers-ai-free");
     assert.equal(orCalls, 0);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Policy peer success events map policy_desk_agent to Policy Desk (live defect)", async () => {
+  const { initialDeskState, applyAgentEvent, settleDeskStates, CODE_DESKS } =
+    await import("../public/agent-orchestration.js");
+  const desks = initialDeskState();
+  for (const k of CODE_DESKS) desks[k].state = "done";
+  const feeds = [];
+  for (const e of [
+    { type: "tool.started", source: { agent: "bill_verdict_assistant" }, tool: { name: "policy_desk" } },
+    { type: "consent.waiting" },
+    { type: "consent.decision", decision: "allow" },
+    { type: "agent.started", source: { agent: "policy_desk_agent", network: "policy_desk" } },
+    { type: "tool.started", source: { agent: "policy_desk_agent" }, tool: { name: "website_get_policy_rules" } },
+    { type: "tool.completed", source: { agent: "policy_desk_agent" }, tool: { name: "website_get_policy_rules" }, resultPreview: '{"ok":true}' },
+    { type: "agent.completed", source: { agent: "policy_desk_agent", network: "policy_desk" }, resultPreview: "Room limit and co-pay cut payout." },
+    { type: "tool.completed", source: { agent: "bill_verdict_assistant" }, tool: { name: "policy_desk" }, resultPreview: "Room limit and co-pay cut payout." },
+  ]) { const r = applyAgentEvent(desks, e); if (r.feed) feeds.push(r.feed); }
+  settleDeskStates(desks, "completed");
+  assert.equal(desks.policy.state, "done");
+  assert.match(desks.policy.result, /Room limit/);
+  assert.equal(feeds.filter((f) => f.key === "policy" && f.kind === "report").length, 1);
+  assert.ok(!feeds.some((f) => f.who === "Manager" && f.tool === "website_get_policy_rules"));
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /__billVerdictAgentLog/);
+  assert.match(app, /appendConsentOutcome\(detail\.decision\)/); // Allow before post-consent feed
+  const bridge = readFileSync(new URL("../peer-policy/public/bridge/bridge-actions.js", import.meta.url), "utf8");
+  assert.match(bridge, /explain_policy_term/); assert.match(bridge, /callerOrigins: \["\*"\]/);
 });

@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226z";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226z";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226aa";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226aa";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -458,6 +458,12 @@ ${App.state.claimMailsText}`);
     }
     syncTeam();
     const handleEvent = (event) => {
+      // Debug ring buffer (no prompts/secrets): parent/browser verify can
+      // read window.__billVerdictAgentLog to see exact runtime events.
+      const log = window.__billVerdictAgentLog ||= [];
+      log.push({ type: event.type, agent: event.source?.agent || "", tool: event.tool?.name || "",
+        error: String(event.error || "").slice(0, 160), at: Date.now() });
+      if (log.length > 80) log.splice(0, log.length - 80);
       if (terminalReleased) return; // background zombie events never mutate a released verdict
       // One provider's quota event is not exhaustion: proxy fallbacks may
       // still answer. Quota is set only on terminal turn failure.
@@ -491,6 +497,9 @@ ${App.state.claimMailsText}`);
           : "Policy Desk consent given.";
       }
       if (detail.phase !== "waiting") document.querySelectorAll("#ns-msgs .ns-consent").forEach((el) => { el.hidden = true; });
+      // Chat order: Allow bubble + Policy thanks land before any
+      // post-consent runtime feed, whichever consent surface was clicked.
+      if (detail.phase !== "waiting" && detail.decision) App.appendConsentOutcome(detail.decision);
       App.renderNeedsYou();
       if (App.state.agentTurnEnded && App.state.gateActive) App.maybeReveal();
       handleEvent(detail.phase === "waiting"
@@ -1067,7 +1076,9 @@ ${App.state.claimMailsText}`);
         const reply = document.createElement("li");
         reply.className = `chat-msg from-${tagged.member.key} tagged-reply`;
         reply.innerHTML = `<div class="chat-bubble">${App.taggedReplyHtml(tagged.member, "Checking the evidence…")}</div>`;
-        feed.append(user, reply); feed.scrollTop = feed.scrollHeight;
+        feed.querySelectorAll(".chat-typing").forEach((el) => el.remove());
+    feed.append(user, reply); feed.scrollTop = feed.scrollHeight;
+    App.state.teamTranscript = feed.innerHTML;
         const answer = await App.routeTaggedQuestion(tagged.member, tagged.question);
         reply.innerHTML = `<div class="chat-bubble">${App.taggedReplyHtml(tagged.member, answer)}</div>`;
         feed.scrollTop = feed.scrollHeight;
@@ -1140,7 +1151,9 @@ ${App.state.claimMailsText}`);
       ? "Understood. I will stay out; the team will use local policy maths instead."
       : "Thanks. Checking room limit, co-pay and previous claims now…";
     reply.innerHTML = `<div class="chat-main"><div class="chat-meta"><strong>Policy Desk</strong></div><div class="chat-bubble"><p>${text}</p></div></div>`;
+    feed.querySelectorAll(".chat-typing").forEach((el) => el.remove());
     feed.append(user, reply); feed.scrollTop = feed.scrollHeight;
+    App.state.teamTranscript = feed.innerHTML;
   }
 
   static renderNeedsYou() {
