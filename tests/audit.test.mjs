@@ -933,14 +933,14 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226n/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226n/);
+  assert.match(html, /styles\.css\?v=20261226o/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226o/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
   assert.match(css, /body\.agent-room-on:not\(\.verdict-revealed\) \.assistant\{display:none!important\}/);
-  assert.match(css, /\.work-desks\{grid-template-columns:repeat\(4,minmax\(150px,1fr\)\)\}/);
-  assert.match(css, /\.work-desk-top strong\{white-space:normal;overflow-wrap:normal;word-break:normal/);
+  assert.match(css, /\.work-desks,\.work-desk\{display:none!important\}/);
+  assert.doesNotMatch(app, /class=\"work-desks\"/);
   assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting && !window\.__billVerdictConsentWaiting\) activeMs/);
   assert.match(app, /only \? 12000 : 8000/);
   assert.match(css, /html,body,\.topbar,\.app-shell,\.rail,\.workspace,\.empty-state,\.team-intro,\.team-stage\{background:#fbfbfd\}/);
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226n"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226o"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226n"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226n/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226o"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226o/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);

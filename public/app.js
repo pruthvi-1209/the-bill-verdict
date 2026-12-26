@@ -281,19 +281,6 @@ ${App.state.claimMailsText}`);
       <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       ${App.statusStrip()}
-      <div class="work-desks">
-        ${DESKS.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
-          <span class="work-avatar" data-key="${d.key}" data-bot-state="listening" role="img" aria-label="${d.desk} bot avatar">${botAvatar(d.key)}</span>
-          <div class="work-desk-main">
-            <div class="work-desk-top"><strong>${d.name}</strong><span class="work-status">Waiting</span></div>
-            <p class="work-action">${App.esc(d.waiting)}</p>
-            <div class="work-tools"></div>
-            <div class="work-substeps"></div>
-            <p class="work-result" hidden></p>
-            <div class="work-chips"></div>
-          </div>
-        </article>`).join("")}
-      </div>
       <div class="team-pause" id="team-pause" hidden><strong>Paused for you</strong><span>Answer below and the team continues.</span></div>
       <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
       <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>

@@ -1190,3 +1190,19 @@ body.verdict-revealed .assistant{position:static!important;height:auto!important
   width:min(980px,100%);margin:0 auto;border-radius:24px}
 body.verdict-revealed .team-strip{margin:0 0 14px}
 .policy-fallback-caveat{margin:12px 0 0;padding:11px 14px;border-radius:14px;background:#f5f5f7;color:#424245;font-size:13.5px;line-height:1.45;text-align:left}
+
+/* Compact work screen (2026-12-26o): no desk cards, no duplicate profiles.
+   Compact header + status strip, team chat immediately visible. */
+.work-desks,.work-desk{display:none!important}
+body.agent-room-on .workspace{padding:8px clamp(10px,2vw,24px) 12px!important}
+body.agent-room-on .work-shell{height:100%;padding:6px 2px 8px!important;gap:8px!important;overflow:hidden}
+body.agent-room-on .work-head{align-items:center;gap:10px}
+body.agent-room-on .work-eyebrow{display:inline;font-size:11px;margin-right:8px}
+body.agent-room-on .work-head h2{display:inline;font-size:20px!important;letter-spacing:-.02em}
+body.agent-room-on .work-front{margin:2px 0 0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.agent-room-on .team-strip{margin:0!important;padding:6px 8px!important;border-radius:16px}
+body.agent-room-on .team-strip .team-avatar{width:24px;height:31px}
+body.agent-room-on .team-chat-feed{flex:1 1 auto;min-height:0!important;margin:0}
+body.agent-room-on .work-note{display:none}
+.waiting-shell h2{font-size:20px!important;margin:0}
+body .chat-msg.from-front .chat-bubble{background:#eef4ff!important;color:#17365d!important}
