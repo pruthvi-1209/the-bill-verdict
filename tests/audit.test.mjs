@@ -915,8 +915,9 @@ test("no network graph lines or pulses; bots clean with status glow", () => {
 test("approved neutral premium landing and pause card, no extra colours", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(html, /Know before you pay\./);
-  assert.match(html, /Upload the bill\. Your team checks it\./);
+  assert.match(html, /Know your hospital bill before you pay\./);
+  assert.match(html, /Upload your hospital bill\. Your team checks every charge and your insurance cover\./);
+  assert.match(html, /<title>The Bill Verdict — Hospital Bill &amp; Insurance Checker<\/title>/);
   assert.doesNotMatch(html, /Introduction only|Meet your bill team|Tap a member/);
   assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) \.rail-scroll\{[^}]*text-align:center/);
   assert.match(css, /\.team-intro\[data-mode=network\] \.node-front\{left:50%;top:70%/);
