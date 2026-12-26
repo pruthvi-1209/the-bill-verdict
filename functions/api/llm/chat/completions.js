@@ -106,7 +106,7 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
     env.AI.run(WORKERS_AI_MODEL, {
       messages,
       ...(tools.length ? { tools } : {}),
-      max_tokens: Math.min(body.max_tokens || 320, 320),
+      max_tokens: Math.max(256, Math.min(body.max_tokens || 320, 320)),
     }),
     sleep(budget).then(() => { throw new Error("Workers AI timed out"); }),
   ]);
