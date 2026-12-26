@@ -80,7 +80,7 @@ export function isQuotaError(status, text) {
   return status === 429 || /quota|resource_exhausted|rate.?limit|too many requests/i.test(text || "");
 }
 
-export const WORKERS_AI_MODEL = "@hf/nousresearch/hermes-2-pro-mistral-7b";
+export const WORKERS_AI_MODEL = "@cf/zai-org/glm-4.7-flash";
 
 // Zero-spend fallback: Cloudflare Workers AI through the Pages `AI` binding
 // (wrangler.toml [ai] binding = "AI"). No API key, no card; free daily

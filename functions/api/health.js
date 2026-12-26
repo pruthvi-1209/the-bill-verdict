@@ -7,7 +7,7 @@ export async function onRequestGet({ request, env }) {
     ok: true,
     providers: {
       gemini: { configured: !!env?.GEMINI_API_KEY, model: "gemini-3.1-flash-lite" },
-      workers_ai: { binding: !!env?.AI?.run, model: "@hf/nousresearch/hermes-2-pro-mistral-7b" },
+      workers_ai: { binding: !!env?.AI?.run, model: "@cf/zai-org/glm-4.7-flash" },
       openrouter: { configured: !!env?.OPENROUTER_API_KEY, model: "openrouter/free" },
     },
   };
