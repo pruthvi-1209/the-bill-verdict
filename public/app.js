@@ -279,7 +279,6 @@ ${App.state.claimMailsText}`);
       <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       ${App.statusStrip()}
-      <div class="team-pause" id="team-pause" hidden><strong>Paused for you</strong><span>Answer below and the team continues.</span></div>
       <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
       <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>
       ${App.teamComposer()}
@@ -686,8 +685,7 @@ ${App.state.claimMailsText}`);
     const { total, cleared } = App.syncGate();
     if (!out.querySelector(".work-shell")) {
       out.innerHTML = `<div class="work-shell waiting-shell" role="status">
-        <p class="work-eyebrow">Paused for you</p>
-        <h2>Waiting for your answers.</h2>
+        <h2>Your team is on it.</h2>
         ${App.statusStrip()}
         <p class="waiting-copy">${cleared} of ${total} cleared. Answer in the team chat and the verdict appears.</p>
         <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
@@ -868,7 +866,7 @@ ${App.state.claimMailsText}`);
   static teamComposer() {
     return `<form class="team-composer" data-tag-composer>
       <label class="sr-only" for="team-tag-input">Message your team. Type @ to tag an agent.</label>
-      <input id="team-tag-input" data-tag-input autocomplete="off" placeholder="@Bill Desk why is this charge questionable?">
+      <input id="team-tag-input" data-tag-input autocomplete="off" placeholder="Message your team… type @ to tag an agent">
       <button type="submit" class="cta team-send">Send</button>
       <div class="tag-pills" aria-label="Tag an agent">${TEAM.map((m) => `<button type="button" data-tag-pill="${m.key}">@${m.label}</button>`).join("")}</div>
     </form>`;
@@ -1028,6 +1026,22 @@ ${App.state.claimMailsText}`);
   }
 
 
+  static appendConsentOutcome(want) {
+    const feed = document.querySelector("#team-chat-feed");
+    if (!feed || feed.querySelector("[data-consent-outcome]")) return;
+    const label = want === "always" ? "Always allow ✓" : want === "decline" ? "Decline" : "Allow once ✓";
+    const user = document.createElement("li");
+    user.className = "chat-msg from-user"; user.dataset.consentOutcome = want;
+    user.innerHTML = `<div class="chat-main"><div class="chat-meta"><strong>You</strong></div><div class="chat-bubble"><p>${label}</p></div></div>`;
+    const reply = document.createElement("li");
+    reply.className = "chat-msg from-desk from-policy";
+    const text = want === "decline"
+      ? "Understood. I will stay out; the team will use local policy maths instead."
+      : "Thanks. Checking room limit, co-pay and previous claims now…";
+    reply.innerHTML = `<div class="chat-main"><div class="chat-meta"><strong>Policy Desk</strong></div><div class="chat-bubble"><p>${text}</p></div></div>`;
+    feed.append(user, reply); feed.scrollTop = feed.scrollHeight;
+  }
+
   static renderNeedsYou() {
     App.syncAssistantHead();
     const host = document.querySelector("#needs-you");
@@ -1035,13 +1049,13 @@ ${App.state.claimMailsText}`);
     const a = App.state.audit;
     const dismissed = App.state.dismissedQuestions;
     const cards = [];
-    if (App.state.consentWaiting) cards.push({ id: "consent", asker: "policy", title: "Allow Policy Desk?",
-      why: "Policy Desk works from a separate site and checks policy rules. Aggregate amounts only, no personal details.",
+    if (App.state.consentWaiting) cards.push({ id: "consent", asker: "policy", title: "Can I check your policy?",
+      why: "I work from a separate site. Aggregate amounts only, no personal details. The team continues after your answer.",
       body: `<div class="q-actions">
         <button type="button" class="cta" data-consent-proxy="allow">Allow once</button>
         <button type="button" data-consent-proxy="always">Always allow</button>
         <button type="button" data-consent-proxy="decline">Decline</button></div>
-        <p class="q-note">This presses the actual consent card below.</p>` });
+` });
     if (a) {
       for (const l of a.lines.filter((x) => x.unclear && !App.state.definitions[x.id] && !App.state.flags[`line-${x.id}`])) {
         cards.push({ id: `unclear-${l.id}`, asker: "bill", title: `What is “${App.esc(l.label)}”?`,
@@ -1083,11 +1097,9 @@ ${App.state.claimMailsText}`);
     // Inline pause card in the centre team chat: consent/unclear/retry
     // questions pause the team visibly where the conversation is.
     const inline = document.querySelector("#inline-question");
-    const pause = document.querySelector("#team-pause");
     const requiredCard = cards.find((c) => c.id === "consent" || c.id.startsWith("unclear-") || (c.id === "retry" && !App.state.quotaExhausted));
     const paused = !!requiredCard && (App.state.consentWaiting || App.state.agentTurnEnded);
     document.body.classList.toggle("team-paused", paused);
-    if (pause) pause.hidden = !paused;
     if (inline) {
       inline.innerHTML = requiredCard ? `<article class="q-card inline-q-card">${requiredCard.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${requiredCard.asker}" data-bot-state="consent" aria-hidden="true">${botAvatar(requiredCard.asker)}</span><span>${teamMember(requiredCard.asker).name} asks</span></p>` : ""}<h3>${requiredCard.title}</h3><p class="q-why">${requiredCard.why}</p>${requiredCard.body}</article>` : "";
     }
@@ -1118,7 +1130,7 @@ ${App.state.claimMailsText}`);
         const t = (x.textContent || "").trim().toLowerCase();
         return want === "always" ? t.includes("always") : want === "decline" ? t.includes("decline") : (t.includes("allow") && !t.includes("always"));
       }).pop();
-      if (match) match.click();
+      if (match) { App.appendConsentOutcome(want); match.click(); }
       else document.querySelector("#ns-msgs .ns-consent")?.scrollIntoView({ block: "center" });
     });
     host.querySelectorAll("[data-q-chip]").forEach((b) => b.onclick = () => {
@@ -1510,11 +1522,16 @@ ${App.state.claimMailsText}`);
     if (typeof document === "undefined") return;
     App.setVerdictRevealed(false);
     App.closeDocuments();
-    document.body.classList.remove("agent-room-on", "questions-gate");
+    document.body.classList.remove("agent-room-on", "questions-gate", "team-paused", "verdict-revealed", "documents-open");
+    document.body.classList.add("assistant-hidden");
+    const toggle = document.querySelector("#assistant-toggle");
+    if (toggle) { toggle.hidden = false; toggle.setAttribute("aria-expanded", "false"); }
     const room = document.querySelector(".agent-room");
     if (room) room.hidden = true;
     const feed = document.querySelector("#team-chat-feed");
     if (feed) feed.innerHTML = "";
+    const inlineQ = document.querySelector("#inline-question");
+    if (inlineQ) inlineQ.innerHTML = "";
     const roomStatus = document.querySelector("#agent-room-status");
     if (roomStatus) roomStatus.textContent = "Starting…";
     const roomElapsed = document.querySelector("#agent-room-elapsed");
@@ -1630,6 +1647,7 @@ ${App.state.claimMailsText}`);
     App.initManagerState();
     App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));
+    document.querySelector(".brand")?.addEventListener("click", (e) => { e.preventDefault(); App.resetSession(); App.setView("check"); });
     const roadmap = document.querySelector("#roadmap-dialog");
     document.querySelector("#roadmap-btn")?.addEventListener("click", () => roadmap?.showModal());
     if (window.matchMedia("(max-width: 1020px) and (min-width: 821px)").matches) document.body.classList.add("assistant-hidden");

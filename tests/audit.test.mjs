@@ -278,7 +278,7 @@ test("needs-you queue shows real question cards above Ask", () => {
   assert.match(html, /Needs you/);
   assert.ok(html.indexOf('id="needs-you"') < html.indexOf('id="agent-app"'));
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  for (const marker of ["Allow Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry failed desks"]) {
+  for (const marker of ["Can I check your policy?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry failed desks"]) {
     assert.ok(app.includes(marker), marker);
   }
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
@@ -287,7 +287,7 @@ test("needs-you queue shows real question cards above Ask", () => {
 
 test("verdict and Ask are gated until required questions clear", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.match(app, /Waiting for your answers/);
+  assert.match(app, /Your team is on it/);
   assert.match(app, /requiredQuestions\(\)/);
   assert.match(app, /maybeReveal\(\)/);
   assert.match(app, /cleared ·/);
@@ -887,7 +887,7 @@ test("centre screen is full team chat with inline pause card; left rail status o
   assert.doesNotMatch(html, /agent-room-feed/); // no duplicate left-rail chat
   assert.match(app, /id="team-chat-feed"/);
   assert.match(app, /id="inline-question"/);
-  assert.match(app, /Paused for you/);
+  assert.doesNotMatch(app, /Paused for you/);
   assert.match(app, /team-paused/);
   assert.match(app, /requiredCard/);
   assert.match(css, /\.team-chat-feed\{flex:1 1 auto/);
@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226s/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226s/);
+  assert.match(html, /styles\.css\?v=20261226t/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226t/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226s"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226t"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226s"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226s/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226t"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226t/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1107,4 +1107,21 @@ test("work header hero only and status strip has no container", () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(app, /work-eyebrow">\$\{App\.esc\(title\)\}/);
   assert.match(css, /\.team-strip,body\.agent-room-on \.team-strip,body\.verdict-revealed \.team-strip\{[\s\S]*background:transparent!important;border:0!important;box-shadow:none!important/);
+});
+
+test("full-width soft-blue pause card over dimmed chat; accept flow; reset clean", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /Paused for you|presses the actual consent/);
+  assert.match(app, /Can I check your policy\?/);
+  assert.match(app, /appendConsentOutcome/);
+  assert.match(app, /Allow once ✓/);
+  assert.match(app, /Thanks\. Checking room limit, co-pay and previous claims now/);
+  assert.match(app, /placeholder="Message your team… type @ to tag an agent"/);
+  assert.doesNotMatch(app, /placeholder="@Bill Desk why/);
+  assert.match(css, /body\.team-paused \.team-chat-feed,[\s\S]*opacity:\.42!important/);
+  assert.match(css, /body\.agent-room-on \.inline-question\{[\s\S]*left:22px!important;right:22px!important;bottom:22px!important/);
+  assert.match(css, /body\.agent-room-on \.inline-q-card\{[\s\S]*width:100%!important;background:#eef4ff!important;border:1px solid #cfe0ff!important/);
+  assert.match(app, /classList\.remove\("agent-room-on", "questions-gate", "team-paused"/);
+  assert.match(app, /querySelector\("\.brand"\)/);
 });

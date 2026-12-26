@@ -1345,3 +1345,33 @@ body.agent-room-on .work-desks,body.agent-room-on .work-desk{display:none!import
   body.agent-room-on .work-head h2{font-size:34px!important}
   body.agent-room-on .chat-main{max-width:88%!important;min-width:0}
 }
+
+/* Approved full-width soft-blue pause card (2026-12-26t): chat dimmed
+   behind, card spans shell width at bottom. No Paused banner. */
+body.agent-room-on .work-shell{position:relative!important}
+body.team-paused .team-chat-feed,
+body.team-paused .team-composer{opacity:.42!important;filter:saturate(.7)}
+body.agent-room-on .inline-question:empty{display:none!important}
+body.agent-room-on .inline-question{
+  position:absolute!important;left:22px!important;right:22px!important;bottom:22px!important;
+  z-index:40!important;margin:0!important}
+body.agent-room-on .inline-q-card{
+  width:100%!important;background:#eef4ff!important;border:1px solid #cfe0ff!important;
+  border-radius:24px!important;padding:18px!important;color:#17365d!important;
+  box-shadow:0 20px 50px rgba(0,80,180,.16)!important;text-align:left!important}
+body.agent-room-on .inline-q-card h3{font-size:21px!important;margin:6px 0!important;color:#17365d!important}
+body.agent-room-on .inline-q-card .q-why{color:#42526b!important;font-size:13px!important;line-height:1.45!important;margin:0!important}
+body.agent-room-on .inline-q-card .q-asker{margin:0!important;color:#17365d!important;font-weight:700}
+body.agent-room-on .inline-q-card .q-actions{display:flex!important;gap:8px!important;flex-wrap:wrap!important;margin-top:14px!important}
+body.agent-room-on .inline-q-card .q-actions button{
+  background:#fff!important;border:1px solid #cfe0ff!important;color:#17365d!important;
+  border-radius:999px!important;padding:10px 24px!important;font-weight:650!important}
+body.agent-room-on .inline-q-card .q-actions button.cta{
+  background:#0071e3!important;border-color:#0071e3!important;color:#fff!important;font-weight:700!important}
+body.agent-room-on .inline-q-card input{background:#fff!important}
+/* Manager never overlays verdict at any width. */
+body.verdict-revealed .assistant{
+  position:static!important;inset:auto!important;transform:none!important;z-index:auto!important}
+@media(max-width:820px){
+  body.agent-room-on .inline-question{left:12px!important;right:12px!important;bottom:12px!important}
+}
