@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // starts after consent, so an unbounded fallback chain (Gemini x2 -> Workers
 // AI -> OpenRouter x3 -> Gemini/Workers again) was exactly what timed it out.
 // Every attempt shares one 22s deadline; nothing is tried twice.
-export const PROXY_DEADLINE_MS = 22000;
+export const PROXY_DEADLINE_MS = 18000;
 const remainingMs = (deadline) => Math.max(0, deadline - Date.now());
 function attemptSignal(deadline, capMs, clientSignal) {
   const ms = Math.min(capMs, remainingMs(deadline));
@@ -74,7 +74,10 @@ export function onRequestOptions({ request }) {
 // rotating models — every candidate shares the same account quota. Detect it
 // and stop after one attempt instead of burning calls on every desk.
 export function isDailyQuotaError(status, text) {
-  return status === 429 && /free-models-per-day|per-day|daily|quota.*(exceeded|exhausted|used up)|rate limit exceeded.*day/i.test(text || "");
+  return status === 429 && /free-models-per-day|per-day|daily|quota|resource_exhausted|rate limit exceeded.*day/i.test(text || "");
+}
+export function isQuotaError(status, text) {
+  return status === 429 || /quota|resource_exhausted|rate.?limit|too many requests/i.test(text || "");
 }
 
 export const WORKERS_AI_MODEL = "@hf/nousresearch/hermes-2-pro-mistral-7b";
@@ -89,17 +92,21 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
     const fn = t.function || t;
     return { name: fn.name, description: fn.description || "", parameters: fn.parameters || { type: "object", properties: {} } };
   }).filter((t) => t.name);
-  const messages = (body.messages || []).map((m) => ({
-    role: ["system", "user", "assistant"].includes(m.role) ? m.role : "user",
-    content: typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""),
-  }));
+  const messages = (body.messages || []).slice(-8).map((m) => {
+    const raw = typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? "");
+    const toolCalls = m.tool_calls?.length ? ` Tool calls: ${JSON.stringify(m.tool_calls).slice(0, 1200)}` : "";
+    return {
+      role: ["system", "user", "assistant"].includes(m.role) ? m.role : "user",
+      content: `${raw.slice(0, 4000)}${toolCalls}`,
+    };
+  });
   const budget = Math.min(8000, remainingMs(deadline));
   if (budget <= 0) return null;
   const result = await Promise.race([
     env.AI.run(WORKERS_AI_MODEL, {
       messages,
       ...(tools.length ? { tools } : {}),
-      max_tokens: Math.min(body.max_tokens || 700, 700),
+      max_tokens: Math.min(body.max_tokens || 320, 320),
     }),
     sleep(budget).then(() => { throw new Error("Workers AI timed out"); }),
   ]);
@@ -114,6 +121,7 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
         : JSON.stringify(tc.function?.arguments ?? tc.arguments ?? {}),
     },
   })).filter((tc) => tc.function.name);
+  if (!result?.response && !toolCalls.length) throw new Error("Workers AI returned an empty response");
   const delta = {};
   if (result?.response) delta.content = String(result.response);
   if (toolCalls.length) delta.tool_calls = toolCalls;
@@ -134,8 +142,8 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
 export const GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
 export const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
-export async function geminiFallback(env, body, deadline = Date.now() + PROXY_DEADLINE_MS, clientSignal) {
-  if (!env?.GEMINI_API_KEY) return null;
+export async function geminiAttempt(env, body, deadline = Date.now() + PROXY_DEADLINE_MS, clientSignal) {
+  if (!env?.GEMINI_API_KEY) return { response: null, error: { status: 503, text: "Gemini key not configured", quota: false } };
   for (const model of GEMINI_MODELS) {
     let upstream;
     const signal = attemptSignal(deadline, 12000, clientSignal);
@@ -144,22 +152,28 @@ export async function geminiFallback(env, body, deadline = Date.now() + PROXY_DE
       upstream = await fetch(GEMINI_ENDPOINT, {
         method: "POST", signal,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GEMINI_API_KEY}` },
-        body: JSON.stringify({ ...body, model, max_tokens: Math.min(body.max_tokens || 500, 500) }),
+        body: JSON.stringify({ ...body, model, max_tokens: Math.min(body.max_tokens || 320, 320) }),
       });
     } catch { continue; }
     if (upstream.ok) {
-      return new Response(upstream.body, {
+      return { response: new Response(upstream.body, {
         status: upstream.status,
         headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream",
           "X-BillVerdict-Provider": "gemini-free" },
-      });
+      }), error: null };
     }
+    const text = await upstream.text().catch(() => "");
+    const error = { status: upstream.status, text, quota: isQuotaError(upstream.status, text) };
     // A 429/timeout is shared quota/slowness: a second Gemini model will not
     // heal it and only burns the peer desk's budget. Only a retired ID (404)
     // earns the next model.
-    if (upstream.status !== 404) return null;
+    if (upstream.status !== 404) return { response: null, error };
+    if (model === GEMINI_MODELS[GEMINI_MODELS.length - 1]) return { response: null, error };
   }
-  return null;
+  return { response: null, error: { status: 503, text: "Gemini unavailable", quota: false } };
+}
+export async function geminiFallback(env, body, deadline, clientSignal) {
+  return (await geminiAttempt(env, body, deadline, clientSignal)).response;
 }
 
 export async function onRequestPost(ctx) {
@@ -170,83 +184,60 @@ async function handlePost({ request, env }) {
   const deadline = Date.now() + PROXY_DEADLINE_MS;
   let body;
   try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }
-  if (!env.OPENROUTER_API_KEY) {
-    try { const g = await geminiFallback(env, body, deadline, request.signal); if (g) return g; } catch {}
-    try { const cf = await workersAiFallback(env, body, deadline); if (cf) return cf; } catch {}
-    return new Response(
-      "The free default model is not configured yet. Open AI model settings and add your own OpenRouter key; free models work with it.",
-      { status: 503, headers: { "Content-Type": "text/plain" } },
-    );
-  }
-  // Gemini free Flash-Lite is the primary publisher model (network
-  // model_name); OpenRouter free is the fallback. Provider header is honest.
-  let geminiTried = false;
-  if (/^gemini-/.test(body.model || "")) {
-    geminiTried = true;
-    try { const g = await geminiFallback(env, body, deadline, request.signal); if (g) return g; } catch {}
-    if (!env.OPENROUTER_API_KEY) {
-      try { const cf = await workersAiFallback(env, body, deadline); if (cf) return cf; } catch {}
-      return new Response("Gemini free model unavailable right now.", { status: 503 });
+  body = { ...body, max_tokens: Math.min(body.max_tokens || 320, 320) };
+  const tried = [];
+  const errors = [];
+  const quotaResponse = () => new Response(JSON.stringify({ error: { message: `Free AI quota ran out (${tried.join(" → ") || "no provider"}). Code verdict still works; add your own key in Model settings or try tomorrow.` } }), {
+    status: 429, headers: { "Content-Type": "application/json", "X-BillVerdict-Quota": "exhausted" },
+  });
+  const tryWorkers = async () => {
+    if (!env?.AI?.run) return null;
+    tried.push("Workers AI");
+    try { return await workersAiFallback(env, body, deadline); }
+    catch (error) { errors.push({ status: 429, text: String(error?.message || error), quota: isQuotaError(429, String(error?.message || error)) }); return null; }
+  };
+  const tryGemini = async () => {
+    if (!env?.GEMINI_API_KEY) return null;
+    tried.push("Gemini");
+    const { response, error } = await geminiAttempt(env, body, deadline, request.signal).catch((e) => ({ response: null, error: { status: 502, text: String(e?.message || e), quota: isQuotaError(502, String(e?.message || e)) } }));
+    if (error) errors.push(error);
+    return response;
+  };
+  const tryOpenRouter = async (maxAttempts = 1) => {
+    if (!env.OPENROUTER_API_KEY) return null;
+    tried.push("OpenRouter free");
+    const origin = new URL(request.url).origin;
+    const candidates = modelCandidates("openrouter/free");
+    for (let i = 0; i < Math.min(candidates.length, maxAttempts); i++) {
+      let upstream;
+      try {
+        const signal = attemptSignal(deadline, 7000, request.signal);
+        if (!signal) break;
+        upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST", signal,
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "HTTP-Referer": origin, "X-Title": "The Bill Verdict" },
+          body: JSON.stringify({ ...body, model: candidates[i] }),
+        });
+      } catch (error) {
+        errors.push({ status: 502, text: `Model provider unreachable: ${error?.message || error}`, quota: false });
+        continue;
+      }
+      if (upstream.ok) return new Response(upstream.body, { status: upstream.status, headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream", "X-BillVerdict-Provider": "openrouter-free" } });
+      const text = await upstream.text().catch(() => "");
+      errors.push({ status: upstream.status, text, quota: isQuotaError(upstream.status, text) });
+      if (isDailyQuotaError(upstream.status, text)) break;
+      if (![404, 408, 409, 425, 429, 500, 502, 503, 504].includes(upstream.status)) break;
     }
-    body = { ...body, model: "openrouter/free" };
+    return null;
+  };
+
+  if (/^gemini-/.test(body.model || "")) {
+    // Required order: Gemini primary -> Workers AI -> OpenRouter free,
+    // all inside one bounded deadline. A quota error never waits/rotates.
+    return (await tryGemini()) || (await tryWorkers()) || (await tryOpenRouter(1)) || quotaResponse();
   }
   if (!ALLOWED(body.model)) {
-    return new Response("Only free models run on the site default. Add your own key for other models.", {
-      status: 403, headers: { "Content-Type": "text/plain" },
-    });
+    return new Response("Only free models run on the site default. Add your own key for other models.", { status: 403, headers: { "Content-Type": "text/plain" } });
   }
-  const origin = new URL(request.url).origin;
-  const candidates = modelCandidates(body.model);
-  let lastError = null;
-  let firstRealError = null; // first non-404: more honest than a retired-model 404
-  for (let i = 0; i < Math.min(candidates.length, geminiTried ? 1 : 3); i++) { // bounded: peer starts after consent
-    if (i > 0) await sleep(Math.min(400 * i, 1600)); // brief backoff between free models
-    let upstream;
-    try {
-      const signal = attemptSignal(deadline, 10000, request.signal);
-      if (!signal) break;
-      upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST", signal,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-          "HTTP-Referer": origin,
-          "X-Title": "The Bill Verdict",
-        },
-        body: JSON.stringify({ ...body, model: candidates[i], max_tokens: Math.min(body.max_tokens || 500, 500) }),
-      });
-    } catch (error) {
-      lastError = { status: 502, text: `Model provider unreachable: ${error?.message || error}` };
-      firstRealError ??= lastError;
-      continue;
-    }
-    if (upstream.ok) {
-      return new Response(upstream.body, {
-        status: upstream.status,
-        headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream", "X-BillVerdict-Provider": "openrouter-free" },
-      });
-    }
-    const text = await upstream.text().catch(() => "");
-    if (isDailyQuotaError(upstream.status, text)) {
-      // Shared daily quota: rotating only burns calls. Try Workers AI, else
-      // return one honest quota error the UI can act on.
-      if (!geminiTried) { try { const g = await geminiFallback(env, body, deadline, request.signal); if (g) return g; } catch {} }
-      try { const cf = await workersAiFallback(env, body, deadline); if (cf) return cf; } catch {}
-      return new Response(JSON.stringify({ error: { message: "Free AI daily quota used up (free-models-per-day). Code verdict still works; add your own key in Model settings or try tomorrow." } }), {
-        status: 429, headers: { "Content-Type": "application/json", "X-BillVerdict-Quota": "daily" },
-      });
-    }
-    lastError = { status: upstream.status, text };
-    if (upstream.status !== 404) firstRealError ??= lastError;
-    // Only rotate on rate-limit / provider / model-gone errors. A 400 means
-    // our request is wrong; rotating would just repeat it.
-    if (![404, 408, 409, 425, 429, 500, 502, 503, 504].includes(upstream.status)) break;
-  }
-  if (!geminiTried) { try { const g = await geminiFallback(env, body, deadline, request.signal); if (g) return g; } catch {} }
-  try { const cf = await workersAiFallback(env, body, deadline); if (cf) return cf; } catch {}
-  const report = firstRealError || lastError;
-  return new Response(report?.text || "Free models are busy right now. Try again, or add your own OpenRouter key.", {
-    status: report?.status || 429,
-    headers: { "Content-Type": "application/json" },
-  });
+  return (await tryOpenRouter(2)) || (await tryGemini()) || (await tryWorkers()) || quotaResponse();
 }

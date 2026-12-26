@@ -55,7 +55,6 @@
           <span data-check="claim" data-state="waiting">Claim Desk …</span>
           <span data-check="rights" data-state="waiting">Rights Desk …</span>
         </div>
-        <ol id="agent-room-feed" class="agent-room-feed" aria-live="polite" aria-label="Team chat"></ol>
         <div class="agent-room-actions">
           <button type="button" id="new-bill-btn" class="secondary-pill">New bill</button>
           <label class="room-upload" for="bill-file">Upload new</label>
@@ -91,16 +90,6 @@
       <article class="team-intro" id="team-intro" data-mode="network" aria-label="Bill team">
         <div class="card-top"><span class="intro-heading"><button type="button" id="intro-back" class="intro-back" hidden>‹ Back to team</button></span></div>
         <div class="team-stage" id="team-stage" data-selected="front" role="group" aria-label="Team members">
-          <svg class="stage-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            <path class="stage-link link-bill" d="M50 47 L13 23"/>
-            <path class="stage-link link-policy" d="M50 47 L87 23"/>
-            <path class="stage-link link-claim" d="M50 47 L13 74"/>
-            <path class="stage-link link-rights" d="M50 47 L87 74"/>
-            <circle class="stage-pulse pulse-bill" r="1.1"><animateMotion dur="3.2s" repeatCount="indefinite" path="M50 47 L13 23"/></circle>
-            <circle class="stage-pulse pulse-policy" r="1.1"><animateMotion dur="3.8s" begin="-1s" repeatCount="indefinite" path="M50 47 L87 23"/></circle>
-            <circle class="stage-pulse pulse-claim" r="1.1"><animateMotion dur="3.5s" begin="-2s" repeatCount="indefinite" path="M50 47 L13 74"/></circle>
-            <circle class="stage-pulse pulse-rights" r="1.1"><animateMotion dur="4.1s" begin="-0.5s" repeatCount="indefinite" path="M50 47 L87 74"/></circle>
-          </svg>
           <button type="button" class="intro-member node-front" data-intro="front" aria-pressed="false" aria-label="Manager"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="front" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="front" src="assets/avatars/maya.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Manager</span></button>
           <button type="button" class="intro-member node-bill" data-intro="bill" aria-pressed="false" aria-label="Bill Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="bill" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="bill" src="assets/avatars/bina.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Bill Desk</span></button>
           <button type="button" class="intro-member node-policy" data-intro="policy" aria-pressed="false" aria-label="Policy Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="policy" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="policy" src="assets/avatars/pia.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Policy Desk</span></button>

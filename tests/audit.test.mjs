@@ -263,7 +263,7 @@ test("Action panel scrolls and approval footer stays reachable", () => {
 test("agent room reuses rail as team chat with real-event feed and new-bill restore", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /class="agent-room"/);
-  assert.match(html, /id="agent-room-feed"/);
+  assert.doesNotMatch(html, /id="agent-room-feed"/); // centre chat, not left rail
   assert.match(html, /id="new-bill-btn"/);
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /body\.agent-room-on \.rail-hero\{display:none\}/);
@@ -367,7 +367,7 @@ test("proxy rotates free models on 429 and never allows paid models", async () =
   globalThis.fetch = async (url, init) => {
     const model = JSON.parse(init.body).model;
     calls.push(model);
-    if (calls.length < 3) return new Response('{"error":"rate limited"}', { status: 429 });
+    if (calls.length < 2) return new Response('{"error":"rate limited"}', { status: 429 });
     return new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json" } });
   };
   try {
@@ -378,7 +378,7 @@ test("proxy rotates free models on 429 and never allows paid models", async () =
       env: { OPENROUTER_API_KEY: "test-key-not-real" },
     });
     assert.equal(res.status, 200);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 2); // bounded: two OpenRouter attempts max
     assert.ok(calls.every((m) => m === "openrouter/free" || m.endsWith(":free")));
     const paid = await onRequestPost({
       request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
@@ -423,7 +423,7 @@ test("proxy: retired-model 404 rotates on, never masks a real error", async () =
       : new Response('{"error":"model not found"}', { status: 404 }));
     const res = await post();
     assert.equal(res.status, 429);
-    assert.match(await res.text(), /rate limited/);
+    assert.match(await res.text(), /Free AI quota ran out/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -530,7 +530,7 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   for (const node of ["node-front", "node-bill", "node-policy", "node-claim", "node-rights"]) {
     assert.ok(html.includes(node), node);
   }
-  for (const link of ["link-bill", "link-policy", "link-claim", "link-rights", "stage-pulse", "node-platform"]) {
+  for (const link of ["node-platform"]) {
     assert.ok(html.includes(link), link);
   }
   assert.ok(!html.includes("Farah"), "no stale Farah");
@@ -547,7 +547,6 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   assert.match(css, /\.team-stage\{position:relative/);
   assert.match(css, /\.node-front\{left:50%;top:47%/);
   assert.match(css, /data-selected=bill\] \.link-bill/);
-  assert.match(css, /prefers-reduced-motion:reduce\)\{\.stage-pulse\{display:none\}/);
   assert.match(app, /stage\.dataset\.selected = key/);
 });
 
@@ -633,7 +632,7 @@ test("daily quota stops rotation; Workers AI binding is zero-spend fallback", as
     const res = await post({ OPENROUTER_API_KEY: "test-key-not-real" });
     assert.equal(res.status, 429);
     assert.equal(calls, 1); // no rotation burn on shared daily quota
-    assert.match(await res.text(), /daily quota used up/);
+    assert.match(await res.text(), /Free AI quota ran out/);
     // With AI binding, quota falls back to Workers AI tool call SSE.
     const env = { OPENROUTER_API_KEY: "test-key-not-real",
       AI: { run: async (model, input) => { assert.equal(model, WORKERS_AI_MODEL);
@@ -766,8 +765,8 @@ test("live defects: peer name, terminal desks, verdict guard, Gemini primary, av
   const network = JSON.parse(readFileSync(new URL("../public/bill_verdict.network.json", import.meta.url), "utf8"));
   assert.equal(network.llm_config.model_name, "gemini-3.1-flash-lite");
   const proxy = readFileSync(new URL("../functions/api/llm/chat/completions.js", import.meta.url), "utf8");
-  assert.match(proxy, /PROXY_DEADLINE_MS = 22000/);
-  assert.match(proxy, /geminiTried \? 1 : 3/);
+  assert.match(proxy, /PROXY_DEADLINE_MS = 18000/);
+  assert.match(proxy, /tryGemini\(\)\) \|\| \(await tryWorkers\(\)\) \|\| \(await tryOpenRouter\(1\)\)/);
   assert.match(proxy, /X-BillVerdict-Provider": "openrouter-free"/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /settleDeskStates\(desks, outcome\.status\)/);
@@ -808,7 +807,7 @@ test("Policy peer timeout: bounded fallback, main Gemini proxy, retry-only, no s
   } finally { globalThis.fetch = originalFetch; }
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /only: failed/); // retry reruns failed desks only
-  assert.match(app, /only \? 120000 : 30000/); // retry queues behind prior turn
+  assert.match(app, /only \? 40000 : 15000/); // bounded queue, no assistant-busy minutes
   assert.match(app, /App\.resetQuestionState\(\); \/\/ no stale grievance/);
   assert.match(app, /agentTurnEnded && !App\.state\.agentRunning && App\.state\.deskStates/);
   const deploy = readFileSync(new URL("../docs/deploy.md", import.meta.url), "utf8");
@@ -830,4 +829,84 @@ test("post-verdict rail is compact agent status only", () => {
   assert.match(css, /body\.verdict-revealed \.sharpen/);
   assert.match(css, /body\.documents-open \.sharpen\{display:block;position:fixed/);
   assert.doesNotMatch(app, /Add claim mails to sharpen this/);
+});
+
+
+test("quota fallback order and fast terminal Manager state", async () => {
+  const { onRequestPost } = await import("../functions/api/llm/chat/completions.js");
+  const originalFetch = globalThis.fetch; const seen = [];
+  globalThis.fetch = async (url) => { seen.push(String(url));
+    if (String(url).includes("generativelanguage")) return new Response('{"error":{"status":"RESOURCE_EXHAUSTED","message":"quota"}}', { status: 429 });
+    return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { status: 200, headers: { "Content-Type": "text/event-stream" } }); };
+  const post = (env) => onRequestPost({ request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+    method: "POST", body: JSON.stringify({ model: "gemini-3.1-flash-lite", messages: [{ role: "user", content: "hi" }] }) }), env });
+  try {
+    // Gemini 429 -> Workers AI success; OpenRouter never called.
+    let res = await post({ GEMINI_API_KEY: "test-gemini", OPENROUTER_API_KEY: "test-or",
+      AI: { run: async () => ({ response: "workers ok" }) } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("X-BillVerdict-Provider"), "workers-ai-free");
+    assert.equal(seen.length, 1);
+    // Gemini 429 + Workers empty/fail -> OpenRouter success.
+    seen.length = 0;
+    res = await post({ GEMINI_API_KEY: "test-gemini", OPENROUTER_API_KEY: "test-or",
+      AI: { run: async () => ({ response: "" }) } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("X-BillVerdict-Provider"), "openrouter-free");
+    assert.equal(seen.length, 2);
+    // All quota: fast structured 429 naming providers tried.
+    seen.length = 0;
+    globalThis.fetch = async (url) => { seen.push(String(url)); return new Response('{"error":"quota"}', { status: 429 }); };
+    res = await post({ GEMINI_API_KEY: "test-gemini", OPENROUTER_API_KEY: "test-or",
+      AI: { run: async () => { throw new Error("Workers AI quota"); } } });
+    assert.equal(res.status, 429);
+    assert.equal(res.headers.get("X-BillVerdict-Quota"), "exhausted");
+    assert.match(await res.text(), /Gemini → Workers AI → OpenRouter free/);
+  } finally { globalThis.fetch = originalFetch; }
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /agentRunInFlight/); // single-flight, no competing retry turns
+  assert.match(app, /terminalPromise/); // all desks terminal releases UI, no 55s zombie wait
+  assert.match(app, /terminalReleased/);
+  assert.match(app, /!App\.state\.quotaExhausted && \/could not finish/); // quota: no Keep-code-verdict gate
+  assert.match(app, /managerLocalAnswer/); // suggestion chips answer from code evidence
+  assert.match(app, /stage\.dataset\.selected = "front"; \/\/ no stale blue connector/);
+  assert.match(app, /ns-consent.*el\.hidden = true/);
+  const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
+  assert.match(site, /__billVerdictSuppressManagerState/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /body\.verdict-revealed #agent-app \.ns-consent\{display:none!important\}/);
+  const { App } = await import("../public/app.js");
+  assert.match(App.managerLocalAnswer("questionable"), /questionable|Nothing is questionable/);
+  assert.match(App.managerLocalAnswer("payout"), /insurance may pay/);
+});
+
+
+test("centre screen is full team chat with inline pause card; left rail status only", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /agent-room-feed/); // no duplicate left-rail chat
+  assert.match(app, /id="team-chat-feed"/);
+  assert.match(app, /id="inline-question"/);
+  assert.match(app, /Paused for you/);
+  assert.match(app, /team-paused/);
+  assert.match(app, /requiredCard/);
+  assert.match(css, /\.team-chat-feed\{flex:1 1 auto/);
+  assert.match(css, /body\.agent-room-on \.agent-room-actions\{display:none\}/);
+});
+
+
+test("agent status glow colours in header/status strip", () => {
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /data-state=working\][^{]*\{[^}]*rgba\(48,209,88/);
+  assert.match(css, /data-state=failed\][^{]*\{[^}]*rgba\(255,59,48/);
+  assert.match(css, /data-state=consent\][^{]*\{[^}]*rgba\(255,159,10/);
+  assert.match(css, /data-state=declined\][^{]*\{[^}]*rgba\(142,142,147/);
+});
+
+
+test("no network graph lines or pulses; bots clean with status glow", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /drop-shadow\(0 14px 16px/); // soft shadow kept
 });

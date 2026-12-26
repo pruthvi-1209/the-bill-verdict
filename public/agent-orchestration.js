@@ -316,10 +316,10 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
 }
 
 const DESK_REQUESTS = {
-  bill: 'bill_desk {"request":"[ORCHESTRATE] Bill already loaded. Call website_run_audit once. Reply max 35 words: lines, total, questionable charges with line numbers."}',
+  bill: 'bill_desk {"request":"[ORCHESTRATE] Bill already loaded. Call website_run_audit once. Reply max 25 words: lines, total, questionable charges with line numbers."}',
   policy: 'policy_desk partner {"request":"Room limit, co-pay, previous claims: how do they cut payout? Aggregate only."}',
-  claim: 'claim_desk {"request":"[ORCHESTRATE] Call website_run_audit once. Reply max 35 words: payout, pocket, deductions, remaining cover, claim-mail paid/ignored, missing documents."}',
-  rights: 'rights_desk {"request":"[ORCHESTRATE] Call website_draft_grievance once, never send. Reply max 35 words: draft ready, approval required."}',
+  claim: 'claim_desk {"request":"[ORCHESTRATE] Call website_run_audit once. Reply max 25 words: payout, pocket, deductions, remaining cover, claim-mail paid/ignored, missing documents."}',
+  rights: 'rights_desk {"request":"[ORCHESTRATE] Call website_draft_grievance once, never send. Reply max 25 words: draft ready, approval required."}',
 };
 
 // Terminal cleanup: a desk must never stay "working" after the turn ends
@@ -352,7 +352,7 @@ export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCo
     `Manager: your FIRST response must be exactly ${keys.length} parallel tool call(s) in ONE batch, no text before them, no website_* tools yourself:`,
     ...keys.map((k) => `- ${DESK_REQUESTS[k]}`),
     "Policy partner request stays under 140 characters, aggregate only, no names/emails/policy numbers. If declined/failed, continue and name it.",
-    "After results: final max 50 words, numbers only from desk/tool results, name any desk that failed or was declined.",
+    "After results: final max 35 words (optional if quota), numbers only from desk/tool results, name failed/declined desks.",
     sample ? "Sample data; label it sample." : "",
   ].filter(Boolean).join("\n");
 }

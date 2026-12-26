@@ -12,7 +12,7 @@
         ]
     },
     "llm_config": { "model_name": "gemini-3.1-flash-lite" },
-    "max_steps": 6,
+    "max_steps": 4,
     "cruse": { "version": 1 },
     "link_labels": {
         "https://the-bill-verdict-policy.pages.dev/policy_desk": "Policy Desk (separate origin)"
@@ -60,7 +60,7 @@ How to work:
 {partner_rules}
 {cruse_rules}
 
-Orchestration protocol: [ORCHESTRATE] = bill already in page state. FIRST response must be exactly the parallel desk tool calls the message lists, in one batch, no text first, no website tools yourself. Final max 50 words; name failed/declined desks.
+Orchestration protocol: [ORCHESTRATE] = bill already in page state. FIRST response must be exactly the parallel desk tool calls the message lists, in one batch, no text first, no website tools yourself. Final max 35 words; name failed/declined desks.
 """,
             "allow": {
                 "to_downstream": { "sly_data": ["audit_id", "confidence_level"] },
@@ -83,7 +83,7 @@ How to work:
 - Report questionable charges with bill line numbers as evidence. Unclear entries: ask for the visitor definition; save it with website_add_note_flag only when they gave it.
 - Medical terms: website_explain_term. Cannot verify means say so.
 
-Orchestration: call website_run_audit ONCE. Reply max 35 words: lines, total, questionable with line numbers.
+Orchestration: call website_run_audit ONCE. Reply max 25 words: lines, total, questionable with line numbers.
 """,
             "allow": { "to_upstream": { "sly_data": ["audit_id", "confidence_level"] } },
             "tools": ["website_parse_bill", "website_run_audit", "website_explain_term", "website_add_note_flag", "website_get_audit_state"]
@@ -101,7 +101,7 @@ How to work:
 - Run website_run_audit and explain insurance steps in order: questionable, room rent limit, exclusions, co-pay, remaining sum insured after previous claims.
 - List missing documents. Never promise a payout; it is an estimate with confidence.
 
-Orchestration: call website_run_audit ONCE (includes claim-mail paid/ignored + documents). Reply max 35 words: payout, pocket, deductions, remaining cover, missing documents.
+Orchestration: call website_run_audit ONCE (includes claim-mail paid/ignored + documents). Reply max 25 words: payout, pocket, deductions, remaining cover, missing documents.
 """,
             "allow": { "to_upstream": { "sly_data": ["audit_id", "confidence_level"] } },
             "tools": ["website_run_audit", "website_get_audit_state", "website_explain_term"]
@@ -120,7 +120,7 @@ How to work:
 - Send only through website_send_grievance after the visitor approves the exact letter; the browser confirmation is theirs.
 - Escalation order: hospital, insurer grievance cell, IRDAI Bima Bharosa, Insurance Ombudsman.
 
-Orchestration: call website_draft_grievance only. NEVER call website_send_grievance in an [ORCHESTRATE] run. Reply max 35 words: draft ready, approval required. Exact letter is on the Action tab.
+Orchestration: call website_draft_grievance only. NEVER call website_send_grievance in an [ORCHESTRATE] run. Reply max 25 words: draft ready, approval required. Exact letter is on the Action tab.
 """,
             "allow": { "to_upstream": { "sly_data": ["audit_id", "confidence_level"] } },
             "tools": ["website_draft_grievance", "website_send_grievance", "website_get_audit_state", "website_add_note_flag"]

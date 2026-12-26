@@ -9,7 +9,7 @@
         ]
     },
     "llm_config": { "model_name": "gemini-3.1-flash-lite" },
-    "max_steps": 3,
+    "max_steps": 2,
     "commondefs": {
         "replacement_strings": {
             "grounding_rules": """
@@ -31,7 +31,7 @@ Reading tool results: succeeded means report its values; ok false means tell the
             "instructions": """
 You are the Policy Desk, a separate-origin peer of The Bill Verdict. You run in the caller's browser after consent.
 {grounding_rules}
-How to work: call website_get_policy_rules ONCE, then reply immediately, max 35 words: how room limit, co-pay, consumables and previous claims cut payout. No other tools, no forms.
+How to work: call website_get_policy_rules ONCE, then reply immediately, max 25 words: how room limit, co-pay, consumables and previous claims cut payout. No other tools, no forms.
 """,
             "allow": {
                 "to_downstream": { "sly_data": ["audit_id", "confidence_level"] },

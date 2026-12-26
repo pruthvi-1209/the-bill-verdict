@@ -10,7 +10,7 @@
   "llm_config": {
     "model_name": "gemini-3.1-flash-lite"
   },
-  "max_steps": 3,
+  "max_steps": 2,
   "commondefs": {
     "replacement_strings": {
       "grounding_rules": "Facts only from website_* results/conversation; label sample terms sample. Never invent terms/outcomes; no source = cannot verify. General information, not insurance advice. Never ask policy numbers/passwords/patient details. Bima Sugam/PIR are roadmap, not live."
@@ -34,7 +34,7 @@
           ]
         }
       },
-      "instructions": "You are Policy Desk, separate-origin peer, running in caller browser after consent. Facts only from website_* results/conversation; label sample terms sample. Never invent terms/outcomes; no source = cannot verify. General information, not insurance advice. Never ask policy numbers/passwords/patient details. Bima Sugam/PIR are roadmap, not live.\nCall website_get_policy_rules ONCE, then reply immediately, max 35 words: how room limit, co-pay, consumables and previous claims cut payout. No other tools, no forms.",
+      "instructions": "You are Policy Desk, separate-origin peer, running in caller browser after consent. Facts only from website_* results/conversation; label sample terms sample. Never invent terms/outcomes; no source = cannot verify. General information, not insurance advice. Never ask policy numbers/passwords/patient details. Bima Sugam/PIR are roadmap, not live.\nCall website_get_policy_rules ONCE, then reply immediately, max 25 words: how room limit, co-pay, consumables and previous claims cut payout. No other tools, no forms.",
       "allow": {
         "to_downstream": {
           "sly_data": [

@@ -97,20 +97,21 @@ export class AssistantMount {
     };
     engine.streamTurn = (text, options) => {
       const stream = original(text, options);
+      const suppress = !!engine.__billVerdictSuppressManagerState; // programmatic team turn: App owns terminal state
       active++;
-      managerState("working"); // Manager is answering/coordinating now
+      if (!suppress) managerState("working"); // Manager is answering/coordinating now
       const wrapped = (async function* () {
         try {
           for await (const event of stream) {
             // Talking only while Manager's own words are streaming/reporting.
-            if (event.type === "agent.output.delta" || event.type === "agent.completed") managerState("talking");
-            else if (event.type === "turn.completed") managerState("done");
-            else if (event.type === "turn.failed" || event.type === "agent.failed") managerState("failed");
+            if (!suppress && (event.type === "agent.output.delta" || event.type === "agent.completed")) managerState("talking");
+            else if (!suppress && event.type === "turn.completed") managerState("done");
+            else if (!suppress && (event.type === "turn.failed" || event.type === "agent.failed")) managerState("failed");
             yield event;
           }
         } finally {
           active--;
-          if (active === 0) setTimeout(() => { if (active === 0) managerState("listening"); }, 2600);
+          if (active === 0 && !suppress) setTimeout(() => { if (active === 0) managerState("listening"); }, 2600);
         }
       })();
       wrapped.steer = stream.steer;
@@ -212,6 +213,7 @@ export class AssistantMount {
     const answer = AssistantMount.defaultConsent(info);
     AssistantMount.focusConsentCard();
     const decision = await answer;
+    document.querySelectorAll("#ns-msgs .ns-consent").forEach((el) => { el.hidden = true; }); // no stale Open Policy prompt after consent
     window.dispatchEvent(new CustomEvent("billverdict:consent", {
       detail: { phase: "decision", decision, peerLabel: info?.peerLabel || "Policy Desk" },
     }));

@@ -12,7 +12,7 @@ export class App {
     workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
     consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
     gateActive: false, gateTotal: 0, gateSeen: {}, fallbackChosen: false, agentTurnEnded: false,
-    policyDeclined: false, billFingerprint: "", runStartedAt: 0, quotaExhausted: false,
+    policyDeclined: false, billFingerprint: "", runStartedAt: 0, quotaExhausted: false, agentRunInFlight: null,
   };
 
   static page = {
@@ -233,7 +233,18 @@ ${App.state.claimMailsText}`);
     ]);
   }
 
-  static async runRealAgents(a, context = {}) {
+  static runRealAgents(a, context = {}) {
+    // Single-flight: retry clicks / duplicate calls join the same run
+    // instead of spawning competing turns that report "assistant busy".
+    if (App.state.agentRunInFlight) return App.state.agentRunInFlight;
+    const promise = App.runRealAgentsInner(a, context).finally(() => {
+      if (App.state.agentRunInFlight === promise) App.state.agentRunInFlight = null;
+    });
+    App.state.agentRunInFlight = promise;
+    return promise;
+  }
+
+  static async runRealAgentsInner(a, context = {}) {
     const out = document.querySelector("#result");
     if (!out) return { status: "unavailable" };
     const run = ++App.state.workRun;
@@ -279,7 +290,10 @@ ${App.state.claimMailsText}`);
           </div>
         </article>`).join("")}
       </div>
-      <p class="work-note">Watch the team chat on the left. Numbers are code-decided; the team explains with evidence.</p>
+      <div class="team-pause" id="team-pause" hidden><strong>Paused for you</strong><span>Answer below and the team continues.</span></div>
+      <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
+      <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>
+      <p class="work-note">Numbers are code-decided; the team explains with evidence.</p>
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
 
@@ -290,17 +304,17 @@ ${App.state.claimMailsText}`);
     document.body.classList.add("agent-room-on");
     document.body.classList.add("questions-gate");
     App.state.gateActive = true;
-    App.state.dismissedQuestions.retry = false;
+    if (!only) App.state.dismissedQuestions.retry = false; // retry-only keeps its card dismissed
     App.state.quotaExhausted = false;
     document.querySelector(".sharpen")?.removeAttribute("open");
     App.syncGate();
     const room = document.querySelector(".agent-room");
-    const roomFeed = document.querySelector("#agent-room-feed");
+    const roomFeed = out.querySelector("#team-chat-feed"); // center screen is the full team chat during work
     const roomStatus = document.querySelector("#agent-room-status");
     const roomElapsed = document.querySelector("#agent-room-elapsed");
     if (room) room.hidden = false;
     if (roomFeed && !only) roomFeed.innerHTML = ""; // retry keeps the audit-trail chat
-    if (roomStatus) roomStatus.textContent = "Your team is on it — every message is a live step.";
+    if (roomStatus) roomStatus.textContent = "Team working in the centre — status here.";
     App.resetTeamRoom();
     const frontLine = out.querySelector("#work-front");
     const elapsedEl = out.querySelector("#work-elapsed");
@@ -431,7 +445,8 @@ ${App.state.claimMailsText}`);
     if (only) for (const key of Object.keys(desks)) if (!only.includes(key)) paintDesk(key);
     syncTeam();
     const handleEvent = (event) => {
-      if (/free-models-per-day|daily quota|quota used up/i.test(`${event.error || ""} ${event.resultPreview || ""}`)) App.state.quotaExhausted = true;
+      if (terminalReleased) return; // background zombie events never mutate a released verdict
+      if (/free-models-per-day|daily quota|quota|resource_exhausted|rate.?limit/i.test(`${event.error || ""} ${event.resultPreview || ""}`)) App.state.quotaExhausted = true;
       const { key, feed: item } = applyAgentEvent(desks, event);
       if (key && key !== "front") paintDesk(key);
       // Evidence chips ride on the desk's own report bubble, from the same
@@ -441,6 +456,7 @@ ${App.state.claimMailsText}`);
         : {};
       addFeed(item, extra);
       syncTeam();
+      checkTerminal();
     };
     const onConsent = (e) => {
       const detail = e.detail || {};
@@ -451,6 +467,7 @@ ${App.state.claimMailsText}`);
           ? "Policy Desk declined — local maths used."
           : "Policy Desk consent given.";
       }
+      if (detail.phase !== "waiting") document.querySelectorAll("#ns-msgs .ns-consent").forEach((el) => { el.hidden = true; });
       App.renderNeedsYou();
       if (App.state.agentTurnEnded && App.state.gateActive) App.maybeReveal();
       handleEvent(detail.phase === "waiting"
@@ -480,6 +497,20 @@ ${App.state.claimMailsText}`);
       if (fresh) fresh.disabled = lock;
     };
 
+    // Fail-fast terminal release: once every requested desk is done/failed/
+    // declined, the UI must not wait for Manager's optional final summary
+    // (the zombie turn that kept chat disabled to the 55s/90s caps).
+    let terminalReleased = false;
+    let resolveTerminal;
+    const terminalPromise = new Promise((resolve) => { resolveTerminal = resolve; });
+    const requestedKeys = only?.length ? only : DESKS.map((d) => d.key);
+    const checkTerminal = () => {
+      if (terminalReleased) return;
+      if (requestedKeys.every((k) => ["done", "failed", "declined", "skipped"].includes(desks[k]?.state))) {
+        terminalReleased = true;
+        resolveTerminal("terminal");
+      }
+    };
     let outcome;
     try {
       const engine = await Promise.race([App.assistantEngine(), skipPromise.then(() => "skipped")]);
@@ -490,7 +521,7 @@ ${App.state.claimMailsText}`);
         addFeed({ who: "Manager", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
       } else {
         // Queue behind a chat turn the visitor already started.
-        const queueDeadline = Date.now() + (only ? 120000 : 30000); // retry waits out the prior turn
+        const queueDeadline = Date.now() + (only ? 40000 : 15000); // bounded queue; never assistant-busy for minutes
         while (engine.isBusy?.() && !skipped && Date.now() < queueDeadline) {
           if (frontLine) frontLine.textContent = only ? "Waiting for the previous team turn to settle, then retrying only the failed desk…" : "Waiting for the current Ask turn to finish…";
           await Promise.race([new Promise((r) => setTimeout(r, 500)), skipPromise]);
@@ -501,6 +532,7 @@ ${App.state.claimMailsText}`);
           outcome = { status: "failed", error: "assistant busy" };
         } else {
           lockChat(true);
+          engine.__billVerdictSuppressManagerState = true; // App owns Manager terminal state
           App.state.agentRunning = true;
           App.state.suppressRender = true;
           const claimMailCount = (a.policy.claimMails?.length || 0) + (a.policy.claimMailsIgnored?.length || 0);
@@ -520,7 +552,7 @@ ${App.state.claimMailsText}`);
           };
           const turn = (async () => {
             try { await runTurn(only); } catch (error) {
-              if (/free-models-per-day|daily quota|quota used up/i.test(String(error?.message || error))) App.state.quotaExhausted = true;
+              if (/free-models-per-day|daily quota|quota|resource_exhausted|rate.?limit/i.test(String(error?.message || error))) App.state.quotaExhausted = true;
               if (App.state.quotaExhausted || !missingDesks(desks).length) throw error;
               addFeed({ who: "Manager", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
@@ -534,16 +566,23 @@ ${App.state.claimMailsText}`);
           // Keep consuming after skip/timeout so history/busy state settle and
           // tool renders stay suppressed; the verdict is already revealed.
           turn.catch(() => {}).finally(() => {
-            App.state.agentRunning = false;
-            App.state.suppressRender = false;
-            lockChat(false);
+            engine.__billVerdictSuppressManagerState = false;
+            if (run === App.state.workRun && !terminalReleased) {
+              App.state.agentRunning = false;
+              App.state.suppressRender = false;
+              lockChat(false);
+            }
           });
           const raced = await Promise.race([
             turn.then(() => "completed", (error) => ({ error })),
             skipPromise,
+            terminalPromise,
             new Promise((resolve) => setTimeout(() => resolve("timeout"), 55000)),
           ]);
-          if (raced === "completed") outcome = { status: "completed" };
+          if (raced === "terminal") outcome = App.state.quotaExhausted
+            ? { status: "failed", error: "Free AI quota ran out" }
+            : { status: "completed" };
+          else if (raced === "completed") outcome = { status: "completed" };
           else if (raced === "skipped") outcome = { status: "skipped" };
           else if (raced === "timeout") outcome = { status: "timeout" };
           else outcome = { status: "failed", error: String(raced.error?.message || raced.error || "agent turn failed") };
@@ -554,16 +593,26 @@ ${App.state.claimMailsText}`);
     } finally {
       clearInterval(timer);
       window.removeEventListener("billverdict:consent", onConsent);
-      if (!App.state.agentRunning) { App.state.suppressRender = false; lockChat(false); }
+      // Terminal/timeout/quota/skip releases the UI immediately even if the
+      // runtime turn is still settling in the background.
+      App.state.agentRunning = false;
+      App.state.suppressRender = false;
+      lockChat(false);
     }
 
     // No desk may stay "working" after the turn ends (peer failure/timeout).
     settleDeskStates(desks, outcome.status);
     for (const key of Object.keys(desks)) paintDesk(key);
-    if (/free-models-per-day|daily quota|quota used up/i.test(outcome.error || "")) App.state.quotaExhausted = true;
+    if (/free-models-per-day|daily quota|quota|resource_exhausted|rate.?limit/i.test(outcome.error || "")) App.state.quotaExhausted = true;
     outcome = { ...outcome, status: resolveOutcome(desks, outcome.status) };
     App.state.agentTurnEnded = true;
-    if (!App.state.agentRunning || outcome.status === "completed") App.state.agentRunning = false;
+    App.state.agentRunning = false;
+    if (App.state.quotaExhausted || ["timeout", "skipped", "failed"].includes(outcome.status)) App.state.fallbackChosen = true;
+    App.state.consentWaiting = false;
+    document.querySelectorAll("#ns-msgs .ns-consent").forEach((el) => { el.hidden = true; });
+    window.dispatchEvent(new CustomEvent("billverdict:manager-state", {
+      detail: { state: DESKS.some((d) => desks[d.key].state === "failed") ? "failed" : "done" },
+    }));
     App.state.deskStates = desks;
     const elapsedMs = Date.now() - started;
     const finalSecs = `${Math.round(elapsedMs / 1000)}s`;
@@ -586,7 +635,7 @@ ${App.state.claimMailsText}`);
     if (App.state.consentWaiting) ids.push("consent");
     if (a) {
       for (const l of a.lines.filter((x) => x.unclear && !App.state.definitions[x.id] && !App.state.flags[`line-${x.id}`])) ids.push(`unclear-${l.id}`);
-      if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !App.state.dismissedQuestions.retry && App.state.agentTurnEnded && !App.state.consentWaiting) ids.push("retry");
+      if (!App.state.quotaExhausted && /could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !App.state.dismissedQuestions.retry && App.state.agentTurnEnded && !App.state.consentWaiting) ids.push("retry");
     }
     return ids;
   }
@@ -602,13 +651,16 @@ ${App.state.claimMailsText}`);
     App.setVerdictRevealed(false);
     const out = document.querySelector("#result");
     if (!out) return;
-    const { total, left: remaining, cleared } = App.syncGate();
-    out.innerHTML = `<div class="work-shell waiting-shell" role="status">
-      <p class="work-eyebrow">Verdict gated</p>
-      <h2>Waiting for your answers.</h2>
-      <p class="waiting-copy">${cleared} of ${total} cleared. The verdict appears only after every required question is answered — decline, flag, or choose an honest option to clear each one. Optional sharpening never blocks.</p>
-      <p class="waiting-copy">${App.esc(App.state.agentOutcome || "Agents working…")}</p>
-    </div>`;
+    const { total, cleared } = App.syncGate();
+    if (!out.querySelector(".work-shell")) {
+      out.innerHTML = `<div class="work-shell waiting-shell" role="status">
+        <p class="work-eyebrow">Paused for you</p>
+        <h2>Waiting for your answers.</h2>
+        <p class="waiting-copy">${cleared} of ${total} cleared. Answer in the team chat and the verdict appears.</p>
+        <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
+        <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>
+      </div>`;
+    }
     App.renderNeedsYou();
   }
 
@@ -726,22 +778,48 @@ ${App.state.claimMailsText}`);
     set("listening");
   }
 
+  // Suggestion chips answer locally from code evidence: never a dead click,
+  // never blocked by provider quota or a settling background turn.
+  static managerLocalAnswer(kind) {
+    const a = App.state.audit;
+    if (!a) return "Upload a bill first — then I can answer from its evidence.";
+    if (kind === "questionable") {
+      const q = a.findings.filter((f) => f.verdict === "questionable");
+      if (!q.length) return `Nothing is questionable: all ${a.lines.length} lines totalling ${App.inr(a.computedTotal)} look clean.`;
+      return `${App.inr(a.questionable)} is questionable: ` + q.map((f) =>
+        `${f.title || f.kind} ${App.inr(f.amount)}${f.lineIds?.length ? ` (line ${f.lineIds.join(" & ")})` : ""}`).join("; ") + ".";
+    }
+    if (kind === "payout") {
+      const i = a.insurance;
+      const cuts = [
+        a.questionable ? `questionable ${App.inr(a.questionable)}` : null,
+        i.roomExcess ? `room-rent excess ${App.inr(i.roomExcess)}` : null,
+        i.consumables ? `consumables ${App.inr(i.consumables)}` : null,
+        i.coPay ? `co-pay ${App.inr(i.coPay)}` : null,
+      ].filter(Boolean);
+      return `Bill ${App.inr(a.computedTotal)}${cuts.length ? ` minus ${cuts.join(", ")}` : ""} = insurance may pay ${App.inr(i.expectedPayout)}; from your pocket ${App.inr(i.pocket ?? Math.max(0, a.computedTotal - i.expectedPayout))}. Remaining cover ${App.inr(i.remainingSumInsured)}.`;
+    }
+    return a.questionable > 0
+      ? `Next: review the ${App.inr(a.questionable)} questionable charges in Findings, then approve the exact grievance letter in the Action tab. Nothing sends without your approval.`
+      : "Next: keep the bill and discharge summary ready for the claim; no grievance is needed for these charges.";
+  }
+
   static initManagerChips() {
     document.querySelectorAll("[data-manager-q]").forEach((chip) => {
       chip.addEventListener("click", () => {
         const input = document.querySelector("#ns-input");
-        if (!input || input.disabled) return;
-        const a = App.state.audit;
-        const questions = {
-          questionable: a ? `Why is ${App.inr(a.questionable)} of my bill questionable? Show the evidence.` : "Why is part of my bill questionable?",
-          payout: "Why does insurance pay less than the bill? Show the maths step by step.",
-          next: "What should I do next?",
-        };
-        input.value = questions[chip.dataset.managerQ] || chip.textContent;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        const send = document.querySelector("#ns-send")
-          || [...document.querySelectorAll("#agent-app button")].find((b) => /^send$/i.test(b.textContent.trim()));
-        send?.click();
+        if (input) { input.disabled = false; input.placeholder = "Ask Manager…"; }
+        const send = document.querySelector("#ns-send"); if (send) send.disabled = false;
+        const msgs = document.querySelector("#ns-msgs");
+        const question = chip.textContent.trim();
+        const answer = App.managerLocalAnswer(chip.dataset.managerQ);
+        if (msgs) {
+          const user = document.createElement("div"); user.className = "ns-msg user"; user.textContent = question;
+          const bot = document.createElement("div"); bot.className = "ns-msg bot"; bot.textContent = answer;
+          msgs.append(user, bot); msgs.scrollTop = msgs.scrollHeight;
+        }
+        window.dispatchEvent(new CustomEvent("billverdict:manager-state", { detail: { state: "talking" } }));
+        setTimeout(() => window.dispatchEvent(new CustomEvent("billverdict:manager-state", { detail: { state: "done" } })), 900);
       });
     });
   }
@@ -765,14 +843,14 @@ ${App.state.claimMailsText}`);
         cards.push({ id: `unclear-${l.id}`, asker: "bill", title: `What is “${App.esc(l.label)}”?`,
           why: `Bill Desk found line ${l.id} · ${App.inr(l.amount)}. It won't guess — your words go in the audit trail.`,
           body: `<div class="chip-row">${[["Pharmacy item","Pharmacy"],["Doctor charge","Doctor charges"],["Lab test","Lab & diagnostics"],["Consumable","Consumables"],["Room / nursing","Nursing"]].map(([label,cat]) => `<button type="button" data-q-chip="${l.id}" data-category="${cat}" data-label="${label}">${label}</button>`).join("")}</div>
-            <input id="q-define-${l.id}" placeholder="Your words" aria-label="Define unclear line">
+            <input data-q-input="${l.id}" placeholder="Your words" aria-label="Define unclear line">
             <div class="q-actions"><button type="button" class="cta" data-q-define="${l.id}">Save definition</button>
             <button type="button" data-q-flag="${l.id}">Not mine — flag</button></div>` });
       }
       const email = App.state.hospitalEmailOverride || a.hospitalEmail;
       if (!App.state.gateActive && a.questionable > 0 && !email && !dismissed.email) cards.push({ id: "email", title: "Hospital email?",
         why: "Needed to open your mail app with the grievance. We never guess it.",
-        body: `<input id="q-email" type="email" placeholder="billing@hospital.example" aria-label="Hospital email">
+        body: `<input data-q-email-input type="email" placeholder="billing@hospital.example" aria-label="Hospital email">
           <div class="q-actions"><button type="button" class="cta" data-q-email>Save email</button>
           <button type="button" data-q-dismiss="email">Not now</button></div>` });
       const noPolicy = !a.policy?.sumInsured;
@@ -785,22 +863,35 @@ ${App.state.claimMailsText}`);
         why: App.state.deskStates?.rights?.state === "done" ? "Rights Desk prepared it. Nothing sends without your exact approval in the Action tab." : "Rights Desk did not report, so the code draft is ready instead. Nothing sends without your exact approval in the Action tab.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
           <button type="button" data-q-dismiss="approval">Not now</button></div>` });
-      if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded) {
+      if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded && (!App.state.quotaExhausted || !App.state.gateActive)) {
         cards.push(App.state.quotaExhausted
           ? { id: "retry", title: "Free AI quota used up today",
-              why: "The shared free-model daily quota is exhausted, so Manager and the desks cannot run right now — retrying would not help. The code verdict below is exact. Add your own free key in Model settings, or try again tomorrow. Note: Gemini free-tier prompts may be used by Google to improve its products; we send audit summaries, not your raw bill file.",
+              why: "Free AI quota ran out across the fallback providers, so some desks could not report — retrying would not help. The code verdict is exact and already shown. Add your own free key in Model settings, or try again tomorrow. Note: Gemini free-tier prompts may be used by Google to improve its products; we send audit summaries, not your raw bill file.",
               body: `<div class="q-actions"><button type="button" class="cta" data-q-byok>Add your own key</button>
-                <button type="button" data-q-dismiss="retry">Keep code verdict</button></div>` }
+                <button type="button" data-q-dismiss="retry">Not now</button></div>` }
           : { id: "retry", title: "Agents didn't finish. Retry?",
               why: App.esc(App.state.agentOutcome),
               body: `<div class="q-actions"><button type="button" class="cta" data-q-retry>Retry failed desks</button>
-                <button type="button" data-q-dismiss="retry">Keep code verdict</button></div>` });
+                <button type="button" data-q-dismiss="retry">Not now</button></div>` });
       }
     }
     const receipt = App.state.consentReceipt ? `<p class="q-receipt">✓ ${App.esc(App.state.consentReceipt)}</p>` : "";
+    // Inline pause card in the centre team chat: consent/unclear/retry
+    // questions pause the team visibly where the conversation is.
+    const inline = document.querySelector("#inline-question");
+    const pause = document.querySelector("#team-pause");
+    const requiredCard = cards.find((c) => c.id === "consent" || c.id.startsWith("unclear-") || (c.id === "retry" && !App.state.quotaExhausted));
+    const paused = !!requiredCard && (App.state.consentWaiting || App.state.agentTurnEnded);
+    document.body.classList.toggle("team-paused", paused);
+    if (pause) pause.hidden = !paused;
+    if (inline) {
+      inline.innerHTML = requiredCard ? `<article class="q-card inline-q-card">${requiredCard.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${requiredCard.asker}" data-bot-state="consent" aria-hidden="true">${botAvatar(requiredCard.asker)}</span><span>${teamMember(requiredCard.asker).name} asks</span></p>` : ""}<h3>${requiredCard.title}</h3><p class="q-why">${requiredCard.why}</p>${requiredCard.body}</article>` : "";
+    }
     if (!cards.length) {
-      host.innerHTML = (App.state.gateActive || App.state.agentRunning)
+      host.innerHTML = (App.state.agentRunning && !App.state.agentTurnEnded)
         ? `${receipt}<p class="q-empty">Agents working — any question for you will appear here. The verdict stays gated until they finish.</p>`
+        : App.state.gateActive
+          ? `${receipt}<p class="q-empty">Answer the required question to see your verdict.</p>`
         : `${receipt}<p class="q-empty">Nothing needs you.</p>`;
       return;
     }
@@ -823,11 +914,11 @@ ${App.state.claimMailsText}`);
       else document.querySelector("#ns-msgs .ns-consent")?.scrollIntoView({ block: "center" });
     });
     host.querySelectorAll("[data-q-chip]").forEach((b) => b.onclick = () => {
-      const input = host.querySelector(`#q-define-${b.dataset.qChip}`);
+      const input = host.querySelector(`[data-q-input="${b.dataset.qChip}"]`);
       input.value = b.dataset.label; input.dataset.category = b.dataset.category; input.focus();
     });
     host.querySelectorAll("[data-q-define]").forEach((b) => b.onclick = () => {
-      const input = host.querySelector(`#q-define-${b.dataset.qDefine}`);
+      const input = host.querySelector(`[data-q-input="${b.dataset.qDefine}"]`);
       if (!input.value.trim()) return;
       App.page.addNoteFlag({ target: b.dataset.qDefine, definition: input.value.trim(), category: input.dataset.category || "Miscellaneous" });
       App.state.suppressRender = true; App.page.runAudit(); App.page.draftGrievance(); App.state.suppressRender = false;
@@ -838,7 +929,7 @@ ${App.state.claimMailsText}`);
     });
     const emailBtn = host.querySelector("[data-q-email]");
     if (emailBtn) emailBtn.onclick = () => {
-      const value = host.querySelector("#q-email").value.trim();
+      const value = host.querySelector("[data-q-email-input]").value.trim();
       if (!/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(value)) return;
       App.state.hospitalEmailOverride = value;
       if (App.state.audit) App.state.audit.hospitalEmail = value;
@@ -867,6 +958,26 @@ ${App.state.claimMailsText}`);
       if (settings) { settings.open = true; settings.scrollIntoView({ block: "center" }); }
       document.querySelector(".ns-settings")?.setAttribute("open", "");
     };
+    if (inline && requiredCard) {
+      inline.querySelectorAll("button").forEach((b) => {
+        b.onclick = () => {
+          // Sync inline definition text into the Needs-you card, then press
+          // the same real action there (one wiring path, two surfaces).
+          const inlineInput = inline.querySelector("[data-q-input]");
+          const hostInput = host.querySelector("[data-q-input]");
+          if (inlineInput && hostInput) { hostInput.value = inlineInput.value; hostInput.dataset.category = inlineInput.dataset.category || ""; }
+          const attrs = ["data-consent-proxy", "data-q-chip", "data-q-define", "data-q-flag", "data-q-retry", "data-q-dismiss"];
+          for (const attr of attrs) {
+            const value = b.getAttribute(attr);
+            if (value === null) continue;
+            const match = [...host.querySelectorAll(`[${attr}]`)].find((x) => x.getAttribute(attr) === value && (attr !== "data-q-chip" || x.dataset.label === b.dataset.label));
+            if (attr === "data-q-chip" && inlineInput) { inlineInput.value = b.dataset.label; inlineInput.dataset.category = b.dataset.category; inlineInput.focus(); return; }
+            match?.click();
+            return;
+          }
+        };
+      });
+    }
     const retry = host.querySelector("[data-q-retry]");
     if (retry) retry.onclick = async () => {
       if (!App.state.audit) return;
@@ -1173,14 +1284,14 @@ ${App.state.claimMailsText}`);
     s.billText = ""; s.claimMailsText = ""; s.claimMails = null; s.policy = null;
     s.audit = null; s.sourceLabel = ""; s.lastAgentContext = null;
     s.agentRunning = false; s.agentTurnEnded = false; s.suppressRender = false;
-    s.gateActive = false; s.billFingerprint = ""; s.runStartedAt = 0;
+    s.gateActive = false; s.billFingerprint = ""; s.runStartedAt = 0; s.quotaExhausted = false; s.assistantMode = null;
     if (typeof document === "undefined") return;
     App.setVerdictRevealed(false);
     App.closeDocuments();
     document.body.classList.remove("agent-room-on", "questions-gate");
     const room = document.querySelector(".agent-room");
     if (room) room.hidden = true;
-    const feed = document.querySelector("#agent-room-feed");
+    const feed = document.querySelector("#team-chat-feed");
     if (feed) feed.innerHTML = "";
     const roomStatus = document.querySelector("#agent-room-status");
     if (roomStatus) roomStatus.textContent = "Starting…";
@@ -1205,6 +1316,8 @@ ${App.state.claimMailsText}`);
     const send = document.querySelector("#ns-send"); if (send) send.disabled = false;
     const fresh = document.querySelector("#ns-newchat");
     if (fresh) { fresh.disabled = false; fresh.click(); } // clears chat + consent receipts
+    document.querySelectorAll("#ns-msgs .ns-consent").forEach((el) => { el.hidden = true; });
+    window.dispatchEvent(new CustomEvent("billverdict:manager-state", { detail: { state: "listening" } }));
     const needsYou = document.querySelector("#needs-you");
     if (needsYou) needsYou.innerHTML = ""; // no stale grievance card after New bill
     App.renderNeedsYou();
@@ -1257,10 +1370,14 @@ ${App.state.claimMailsText}`);
       }
     };
     const exitIntro = () => {
+      current = "front";
       root.dataset.mode = "network";
       if (panel) panel.hidden = true;
       if (back) back.hidden = true;
       members.forEach((b) => b.setAttribute("aria-pressed", "false"));
+      chips.forEach((c) => c.setAttribute("aria-pressed", "false"));
+      const stage = document.querySelector("#team-stage");
+      if (stage) stage.dataset.selected = "front"; // no stale blue connector after Back/New bill
       clearTimeout(App._introTalkTimer);
     };
     members.forEach((b) => b.addEventListener("click", () => speak(b.dataset.intro)));
