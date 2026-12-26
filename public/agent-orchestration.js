@@ -7,50 +7,88 @@
 // events say so.
 
 export const DESKS = [
-  { key: "bill", agent: "bill_desk", name: "Bill Desk", initial: "B", role: "Charges & evidence", waiting: "Waiting for Front Desk…" },
-  { key: "policy", agent: "policy_desk", name: "Policy Desk", initial: "P", role: "Cover rules", waiting: "Waiting for Front Desk…" },
-  { key: "claim", agent: "claim_desk", name: "Claim Desk", initial: "C", role: "Payout & documents", waiting: "Waiting for Front Desk…" },
-  { key: "rights", agent: "rights_desk", name: "Rights Desk", initial: "R", role: "Grievance & escalation", waiting: "Waiting for Front Desk…" },
+  { key: "bill", agent: "bill_desk", person: "Bina", desk: "Bill Desk", name: "Bina · Bill Desk", initial: "B", role: "Charges & evidence", accessory: "receipt", waiting: "Waiting for Farah…" },
+  { key: "policy", agent: "policy_desk", person: "Pia", desk: "Policy Desk", name: "Pia · Policy Desk", initial: "P", role: "Cover rules", accessory: "shield", waiting: "Waiting for Farah…" },
+  { key: "claim", agent: "claim_desk", person: "Clara", desk: "Claim Desk", name: "Clara · Claim Desk", initial: "C", role: "Payout & documents", accessory: "coin", waiting: "Waiting for Farah…" },
+  { key: "rights", agent: "rights_desk", person: "Rhea", desk: "Rights Desk", name: "Rhea · Rights Desk", initial: "R", role: "Grievance & escalation", accessory: "scale", waiting: "Waiting for Farah…" },
 ];
 
-// The team as people in a chat: Front Desk coordinates from the right,
+// The team as named bots in a chat: Farah coordinates from the right,
 // the four desks report from the left. Presentation only — every message
-// below is still derived from a real stream/consent event.
+// below is still derived from a real stream/consent event. Network agent
+// IDs (bill_desk, policy_desk, …) are unchanged.
 export const TEAM = [
-  { key: "front", name: "Front Desk", initial: "F", role: "Coordinator" },
-  ...DESKS.map(({ key, name, initial, role }) => ({ key, name, initial, role })),
+  { key: "front", person: "Farah", desk: "Front Desk", name: "Farah · Front Desk", initial: "F", role: "Coordinator", accessory: "headset" },
+  ...DESKS.map(({ key, person, desk, name, initial, role, accessory }) => ({ key, person, desk, name, initial, role, accessory })),
 ];
+
+export function teamMember(key) {
+  return TEAM.find((m) => m.key === key) || TEAM[0];
+}
+
+// One cute premium bot family: rounded head, antenna, dark face screen,
+// smile and cheeks, with a role badge (headset/star, receipt, shield,
+// rupee coin, scales). Inline SVG, no image assets. Decorative by
+// default; pass { label: true } for a standalone accessible avatar.
+const BOT_BADGES = {
+  front: '<path d="M36 30.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z" fill="#fff"/>',
+  bill: '<rect x="32.4" y="30.8" width="7.2" height="9.6" rx="1.2" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M34.4 34h3.2M34.4 36.6l1.4 1.4 2.2-2.4" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  policy: '<path d="M36 30.7l4 1.5v3.2c0 2.7-1.7 4.5-4 5.6-2.3-1.1-4-2.9-4-5.6v-3.2z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M34.2 35.8l1.3 1.3 2.4-2.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  claim: '<circle cx="36" cy="36" r="4.6" fill="none" stroke="#fff" stroke-width="1.5"/><text x="36" y="39.4" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">₹</text>',
+  rights: '<path d="M36 31v8.4M32.8 33h6.4M32.8 33l-1.7 3.4h3.4zM39.2 33l-1.7 3.4h3.4zM33.6 40.4h4.8" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+
+export function botAvatarSvg(key, { label = false } = {}) {
+  const m = teamMember(key);
+  const headset = key === "front"
+    ? '<path d="M13.5 23a10.5 10.5 0 0 1 21 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="10.8" y="21.5" width="4.4" height="7" rx="2.2" fill="currentColor"/><rect x="32.8" y="21.5" width="4.4" height="7" rx="2.2" fill="currentColor"/><path d="M34.8 28.5c0 2.4-1.8 3.6-4.3 3.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="29.8" cy="32.5" r="1.5" fill="currentColor"/>'
+    : "";
+  const a11y = label
+    ? `role="img" aria-label="${m.person}, ${m.desk} bot avatar"`
+    : 'aria-hidden="true" focusable="false"';
+  return `<svg class="bot-avatar" data-bot="${m.key}" viewBox="0 0 48 48" ${a11y}>`
+    + '<path d="M24 6v5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="24" cy="4.6" r="2.6" fill="currentColor"/>'
+    + '<rect x="7.6" y="20" width="4" height="9" rx="2" fill="currentColor" opacity=".45"/><rect x="36.4" y="20" width="4" height="9" rx="2" fill="currentColor" opacity=".45"/>'
+    + '<rect x="11" y="11" width="26" height="26" rx="9.5" fill="#fff"/>'
+    + '<rect x="15" y="15.5" width="18" height="15" rx="6.5" fill="#172033"/>'
+    + '<circle cx="20.4" cy="21.6" r="1.9" fill="#7dd3fc"/><circle cx="27.6" cy="21.6" r="1.9" fill="#7dd3fc"/>'
+    + '<path d="M20.6 26.2c1 1.3 2.2 2 3.4 2s2.4-.7 3.4-2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>'
+    + '<circle cx="17.4" cy="25.4" r="1.7" fill="#fda4af" opacity=".75"/><circle cx="30.6" cy="25.4" r="1.7" fill="#fda4af" opacity=".75"/>'
+    + headset
+    + `<circle cx="36" cy="36" r="8" fill="currentColor" stroke="#fff" stroke-width="2.2"/>${BOT_BADGES[m.key] || ""}`
+    + "</svg>";
+}
 
 // Landing team intro. Static role copy, clearly labelled as an introduction:
 // no agent is working until a bill is uploaded. Each member explains their
 // job, what they check, what they need from the visitor, and their output.
 export const TEAM_INTRO = {
   front: {
-    intro: "Hi, I'm Front Desk. I coordinate the team, ask you only the questions that matter, and bring you one clear verdict.",
+    intro: "Hi, I'm Farah, your Front Desk. I coordinate the team, ask you only the questions that matter, and bring you one clear verdict.",
     catch: "I catch confusion: unclear charges, missing answers, and anything the desks disagree on — before you see a verdict.",
     need: "Just your hospital bill to start. If a question blocks the verdict, I'll ask it as a simple card on the right.",
     output: "One verdict: what to question, what insurance may pay, what comes from your pocket, and why.",
   },
   bill: {
-    intro: "I'm Bill Desk. I read every charge line on your hospital bill, one by one.",
+    intro: "I'm Bina, your Bill Desk. I read every charge line on your hospital bill, one by one.",
     catch: "Duplicates, unclear entries like MISC codes, GST lines, and totals that don't add up — each with its bill line as evidence.",
     need: "Your itemised bill. If a line is unclear, I'll ask you what it was instead of guessing.",
     output: "The questionable charges, grouped by category, each linked to the exact line on your bill.",
   },
   policy: {
-    intro: "I'm Policy Desk. I check your insurance cover rules. I work from a separate site, so I only join with your OK.",
+    intro: "I'm Pia, your Policy Desk. I check your insurance cover rules. I work from a separate site, so I only join with your OK.",
     catch: "Room-rent limits, co-pay, exclusions and previous claims that quietly shrink what insurance pays.",
     need: "Your policy terms if you have them, and your OK to contact me. Decline, and local policy maths covers my part.",
     output: "How your cover rules change the payout, step by step.",
   },
   claim: {
-    intro: "I'm Claim Desk. I work out what insurance may actually pay and what is still missing.",
+    intro: "I'm Clara, your Claim Desk. I work out what insurance may actually pay and what is still missing.",
     catch: "Likely deductions, previous paid claims eating into your cover, and documents the insurer will ask for.",
     need: "Claim settlement mails if you have them — only final paid claims count; duplicates and rejections are ignored.",
     output: "Expected payout, your pocket amount, remaining cover, and a documents checklist.",
   },
   rights: {
-    intro: "I'm Rights Desk. If charges look wrong, I prepare your case — you stay in control.",
+    intro: "I'm Rhea, your Rights Desk. If charges look wrong, I prepare your case — you stay in control.",
     catch: "Charges worth disputing, and the right escalation path: hospital, insurer, IRDAI Bima Bharosa, ombudsman.",
     need: "Your approval of the exact grievance letter. Nothing is ever sent without it.",
     output: "A ready-to-send grievance draft with evidence, plus your escalation steps.",
@@ -58,10 +96,10 @@ export const TEAM_INTRO = {
 };
 
 const ASSIGNMENTS = {
-  bill: "Bill Desk, please check every charge line by line and flag anything questionable, with line numbers.",
-  policy: "Policy Desk, please check the cover rules — room limit, co-pay and previous claims — and how they cut the payout.",
-  claim: "Claim Desk, please work out what insurance may pay, what gets deducted, and which documents are still needed.",
-  rights: "Rights Desk, please prepare the grievance draft for the flagged charges. Nothing sends without approval.",
+  bill: "Bina, please check every charge line by line and flag anything questionable, with line numbers.",
+  policy: "Pia, please check the cover rules — room limit, co-pay and previous claims — and how they cut the payout.",
+  claim: "Clara, please work out what insurance may pay, what gets deducted, and which documents are still needed.",
+  rights: "Rhea, please prepare the grievance draft for the flagged charges. Nothing sends without approval.",
 };
 
 // Human step for a real tool call. Raw tool names stay behind "details".
@@ -169,10 +207,10 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
     const d = desks.policy;
     if (d && d.state !== "done") {
       d.state = "consent";
-      d.action = "Paused — waiting for your OK to contact Policy Desk.";
+      d.action = "Paused — Pia is waiting for your OK.";
       d.startedAt = d.startedAt || now;
     }
-    return { key: "policy", feed: { who: "Front Desk", key: "front", kind: "pause", text: "Quick pause: Policy Desk works from a separate site, so we need your OK before contacting them. The rest of the team keeps going — your answer card is on the right." } };
+    return { key: "policy", feed: { who: "Farah · Front Desk", key: "front", kind: "pause", text: "Quick pause: Pia (Policy Desk) works from a separate site, so we need your OK before contacting them. The rest of the team keeps going — your answer card is on the right." } };
   }
   if (event.type === "consent.decision") {
     const d = desks.policy;
@@ -180,16 +218,16 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
       if (d) {
         d.state = "declined";
         d.action = "Declined — local policy maths used.";
-        d.result = "Policy Desk declined by you; local maths used.";
+        d.result = "Pia declined by you; local maths used.";
         d.endedAt = now;
       }
-      return { key: "policy", feed: { who: "Front Desk", key: "front", kind: "decision", text: "No problem — Policy Desk stays out of it. We'll cover that part with local policy maths." } };
+      return { key: "policy", feed: { who: "Farah · Front Desk", key: "front", kind: "decision", text: "No problem — Pia stays out of it. We'll cover that part with local policy maths." } };
     }
     if (d && d.state === "consent") {
       d.state = "working";
-      d.action = "Thanks — contacting Policy Desk now…";
+      d.action = "Thanks — contacting Pia now…";
     }
-    return { key: "policy", feed: { who: "Front Desk", key: "front", kind: "decision", text: "Thanks for the OK — contacting Policy Desk now." } };
+    return { key: "policy", feed: { who: "Farah · Front Desk", key: "front", kind: "decision", text: "Thanks for the OK — contacting Pia now." } };
   }
 
   const key = deskKeyForEvent(event);
@@ -198,7 +236,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
 
   switch (event.type) {
     case "turn.started":
-      return { key: "front", feed: { who: "Front Desk", key: "front", kind: "intro", text: "Team, we have a bill to check. I'll coordinate — everyone report back with evidence, please." } };
+      return { key: "front", feed: { who: "Farah · Front Desk", key: "front", kind: "intro", text: "Team, we have a bill to check. I'll coordinate — everyone report back with evidence, please." } };
     case "agent.started": {
       if (key === "front") return { key, feed: null }; // intro already said it
       if (!desk) return { key, feed: null };
@@ -215,12 +253,12 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
           desk.state = desk.state === "consent" ? "consent" : "working";
           desk.startedAt = desk.startedAt || now;
           desk.action = key === "policy" && desk.state === "consent"
-            ? "Paused — waiting for your OK to contact Policy Desk."
+            ? "Paused — Pia is waiting for your OK."
             : "On it…";
         }
-        return { key, feed: { who: "Front Desk", key: "front", kind: "assign", to: key, text: ASSIGNMENTS[key] || `${desk.name}, please check your part and report with evidence.` } };
+        return { key, feed: { who: "Farah · Front Desk", key: "front", kind: "assign", to: key, text: ASSIGNMENTS[key] || `${desk.name}, please check your part and report with evidence.` } };
       }
-      if (!desk) return { key, feed: toolName ? { who: "Front Desk", key: "front", kind: "step", tool: toolName, text: humanToolStep("front", toolName) } : null };
+      if (!desk) return { key, feed: toolName ? { who: "Farah · Front Desk", key: "front", kind: "step", tool: toolName, text: humanToolStep("front", toolName) } : null };
       desk.state = desk.state === "consent" ? "consent" : "working";
       desk.startedAt = desk.startedAt || now;
       if (!desk.tools.includes(toolName)) desk.tools.push(toolName);
@@ -235,7 +273,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
       return { key, feed: null }; // typing persists until the desk reports
     }
     case "tool.failed": {
-      if (!desk) return { key, feed: { who: "Front Desk", key: "front", kind: "fail", tool: toolName, text: "That check hit a snag — carrying on with the rest." } };
+      if (!desk) return { key, feed: { who: "Farah · Front Desk", key: "front", kind: "fail", tool: toolName, text: "That check hit a snag — carrying on with the rest." } };
       if (key === "policy" && desk.state === "declined") return { key, feed: null };
       desk.action = "That check hit a snag — carrying on…";
       desk.error = cleanPreview(event.error || event.resultPreview || "");
@@ -244,7 +282,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
     case "agent.completed": {
       if (key === "front") {
         const text = cleanPreview(event.resultPreview);
-        return { key, feed: text ? { who: "Front Desk", key: "front", kind: "report", text } : null };
+        return { key, feed: text ? { who: "Farah · Front Desk", key: "front", kind: "report", text } : null };
       }
       if (!desk || desk.state === "declined") return { key, feed: null };
       desk.state = "done";
@@ -254,7 +292,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
       return { key, feed: { who: desk.name, key, kind: "report", text: desk.result } };
     }
     case "agent.failed": {
-      if (key === "front") return { key, feed: { who: "Front Desk", key: "front", kind: "fail", detail: cleanPreview(event.error || ""), text: "I hit a limit coordinating the team — the code verdict will cover it." } };
+      if (key === "front") return { key, feed: { who: "Farah · Front Desk", key: "front", kind: "fail", detail: cleanPreview(event.error || ""), text: "I hit a limit coordinating the team — the code verdict will cover it." } };
       if (!desk) return { key, feed: null };
       desk.state = "failed";
       desk.endedAt = now;
@@ -267,7 +305,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
     case "turn.completed":
       return { key: "front", feed: null }; // page adds the honest roll-call
     case "turn.failed":
-      return { key: "front", feed: { who: "Front Desk", key: "front", kind: "fail", detail: cleanPreview(event.error || ""), text: "The team turn hit a limit — whatever desks already reported still counts, and the code verdict covers the rest." } };
+      return { key: "front", feed: { who: "Farah · Front Desk", key: "front", kind: "fail", detail: cleanPreview(event.error || ""), text: "The team turn hit a limit — whatever desks already reported still counts, and the code verdict covers the rest." } };
     default:
       return { key, feed: null };
   }
@@ -292,7 +330,7 @@ export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCo
     retry
       ? "[ORCHESTRATE-RETRY] Some desks did not finish. Bill/policy/claim mails are ALREADY in page state."
       : "[ORCHESTRATE] Real desk run. Bill, policy terms and claim mails are ALREADY loaded in page state.",
-    mode === "claim-mails" && !retry ? `Claim mails rescanned by code (${claimMailCount} in page state); Claim Desk reports paid vs ignored from tool evidence.` : "",
+    mode === "claim-mails" && !retry ? `Claim mails rescanned by code (${claimMailCount} in page state); Clara reports paid vs ignored from tool evidence.` : "",
     `Front desk: your FIRST response must be exactly ${keys.length} parallel tool call(s) in ONE batch, no text before them, no website_* tools yourself:`,
     ...keys.map((k) => `- ${DESK_REQUESTS[k]}`),
     "Policy partner request stays under 140 characters, aggregate only, no names/emails/policy numbers. If declined/failed, continue and name it.",
@@ -301,7 +339,7 @@ export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCo
   ].filter(Boolean).join("\n");
 }
 
-// Front Desk closing message, from real desk states only. A desk that
+// Farah closing message, from real desk states only. A desk that
 // never reported is named as such — never given an invented message.
 export function teamClosing(desks, { status = "completed", questionsLeft = 0 } = {}) {
   if (status === "skipped") return "You skipped the team check — the code verdict is ready, and it will say the agents were skipped.";
@@ -312,7 +350,7 @@ export function teamClosing(desks, { status = "completed", questionsLeft = 0 } =
   const missing = DESKS.filter((d) => ["waiting", "working", "consent", "skipped"].includes(desks[d.key].state)).map((d) => d.name);
   const parts = [];
   if (done.length) parts.push(`That's ${done.join(", ")} reported in`);
-  if (declined) parts.push("Policy Desk was declined, so local maths covered it");
+  if (declined) parts.push("Pia was declined, so local maths covered it");
   if (failed.length) parts.push(`${failed.join(", ")} couldn't finish`);
   if (missing.length) parts.push(`${missing.join(", ")} did not report`);
   const roll = parts.length ? `${parts.join("; ")}.` : "The team could not report this time.";
@@ -337,9 +375,9 @@ export function agentOutcome(desks, { status, elapsedMs = 0, error = "" } = {}) 
     const parts = [];
     if (missing.length) parts.push(`${missing.join(", ")} did not run`);
     if (failed.length) parts.push(`${failed.join(", ")} failed`);
-    if (declined) parts.push("Policy Desk declined, local maths used");
+    if (declined) parts.push("Pia declined, local maths used");
     return `Agents finished in ${secs}s, but ${parts.join("; ")} — code verdict shown.`;
   }
-  if (declined) return `Real agents finished in ${secs}s · Policy Desk declined, local maths used.`;
+  if (declined) return `Real agents finished in ${secs}s · Pia declined, local maths used.`;
   return `Real agents finished in ${secs}s.`;
 }

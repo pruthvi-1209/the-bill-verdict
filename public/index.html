@@ -41,17 +41,17 @@
           <span id="agent-room-elapsed" class="work-elapsed">0s</span>
         </div>
         <ul class="team-members" aria-label="Team members">
-          <li data-member="front" data-state="waiting"><span class="team-avatar" data-key="front" aria-hidden="true">F<i></i></span><span class="team-member-name">Front</span><span class="team-member-role">Coordinator</span></li>
-          <li data-member="bill" data-state="waiting"><span class="team-avatar" data-key="bill" aria-hidden="true">B<i></i></span><span class="team-member-name">Bill</span><span class="team-member-role">Charges</span></li>
-          <li data-member="policy" data-state="waiting"><span class="team-avatar" data-key="policy" aria-hidden="true">P<i></i></span><span class="team-member-name">Policy</span><span class="team-member-role">Cover</span></li>
-          <li data-member="claim" data-state="waiting"><span class="team-avatar" data-key="claim" aria-hidden="true">C<i></i></span><span class="team-member-name">Claim</span><span class="team-member-role">Payout</span></li>
-          <li data-member="rights" data-state="waiting"><span class="team-avatar" data-key="rights" aria-hidden="true">R<i></i></span><span class="team-member-name">Rights</span><span class="team-member-role">Grievance</span></li>
+          <li data-member="front" data-state="waiting"><span class="team-avatar" data-key="front" role="img" aria-label="Farah, Front Desk bot avatar">F<i></i></span><span class="team-member-name">Farah</span><span class="team-member-role">Front Desk</span></li>
+          <li data-member="bill" data-state="waiting"><span class="team-avatar" data-key="bill" role="img" aria-label="Bina, Bill Desk bot avatar">B<i></i></span><span class="team-member-name">Bina</span><span class="team-member-role">Bill Desk</span></li>
+          <li data-member="policy" data-state="waiting"><span class="team-avatar" data-key="policy" role="img" aria-label="Pia, Policy Desk bot avatar">P<i></i></span><span class="team-member-name">Pia</span><span class="team-member-role">Policy Desk</span></li>
+          <li data-member="claim" data-state="waiting"><span class="team-avatar" data-key="claim" role="img" aria-label="Clara, Claim Desk bot avatar">C<i></i></span><span class="team-member-name">Clara</span><span class="team-member-role">Claim Desk</span></li>
+          <li data-member="rights" data-state="waiting"><span class="team-avatar" data-key="rights" role="img" aria-label="Rhea, Rights Desk bot avatar">R<i></i></span><span class="team-member-name">Rhea</span><span class="team-member-role">Rights Desk</span></li>
         </ul>
         <div class="team-checklist" aria-label="Team progress">
-          <span data-check="bill" data-state="waiting">Bill …</span>
-          <span data-check="policy" data-state="waiting">Policy …</span>
-          <span data-check="claim" data-state="waiting">Claim …</span>
-          <span data-check="rights" data-state="waiting">Rights …</span>
+          <span data-check="bill" data-state="waiting">Bina …</span>
+          <span data-check="policy" data-state="waiting">Pia …</span>
+          <span data-check="claim" data-state="waiting">Clara …</span>
+          <span data-check="rights" data-state="waiting">Rhea …</span>
         </div>
         <ol id="agent-room-feed" class="agent-room-feed" aria-live="polite" aria-label="Team chat"></ol>
         <div class="agent-room-actions">
@@ -88,17 +88,17 @@
       <article class="team-intro" aria-label="Meet your bill team">
         <div class="card-top"><span>Meet your bill team</span><span class="sample-pill">Tap a member</span></div>
         <div class="intro-members" role="group" aria-label="Team members">
-          <button type="button" class="intro-member" data-intro="front" aria-pressed="true"><span class="team-avatar" data-key="front" aria-hidden="true">F</span><span class="intro-name">Front</span><span class="intro-role">Coordinator</span></button>
-          <button type="button" class="intro-member" data-intro="bill" aria-pressed="false"><span class="team-avatar" data-key="bill" aria-hidden="true">B</span><span class="intro-name">Bill</span><span class="intro-role">Charges</span></button>
-          <button type="button" class="intro-member" data-intro="policy" aria-pressed="false"><span class="team-avatar" data-key="policy" aria-hidden="true">P</span><span class="intro-name">Policy</span><span class="intro-role">Cover</span></button>
-          <button type="button" class="intro-member" data-intro="claim" aria-pressed="false"><span class="team-avatar" data-key="claim" aria-hidden="true">C</span><span class="intro-name">Claim</span><span class="intro-role">Payout</span></button>
-          <button type="button" class="intro-member" data-intro="rights" aria-pressed="false"><span class="team-avatar" data-key="rights" aria-hidden="true">R</span><span class="intro-name">Rights</span><span class="intro-role">Grievance</span></button>
+          <button type="button" class="intro-member" data-intro="front" aria-pressed="true"><span class="team-avatar" data-key="front" aria-hidden="true">F</span><span class="intro-name">Farah</span><span class="intro-role">Front Desk</span></button>
+          <button type="button" class="intro-member" data-intro="bill" aria-pressed="false"><span class="team-avatar" data-key="bill" aria-hidden="true">B</span><span class="intro-name">Bina</span><span class="intro-role">Bill Desk</span></button>
+          <button type="button" class="intro-member" data-intro="policy" aria-pressed="false"><span class="team-avatar" data-key="policy" aria-hidden="true">P</span><span class="intro-name">Pia</span><span class="intro-role">Policy Desk</span></button>
+          <button type="button" class="intro-member" data-intro="claim" aria-pressed="false"><span class="team-avatar" data-key="claim" aria-hidden="true">C</span><span class="intro-name">Clara</span><span class="intro-role">Claim Desk</span></button>
+          <button type="button" class="intro-member" data-intro="rights" aria-pressed="false"><span class="team-avatar" data-key="rights" aria-hidden="true">R</span><span class="intro-name">Rhea</span><span class="intro-role">Rights Desk</span></button>
         </div>
         <div class="intro-chat" aria-live="polite">
-          <span class="team-avatar intro-speaker-avatar" data-key="front" id="intro-avatar" aria-hidden="true">F</span>
+          <span class="team-avatar intro-speaker-avatar" data-key="front" id="intro-avatar" role="img" aria-label="Farah, Front Desk bot avatar">F</span>
           <div class="intro-bubble">
-            <p class="intro-meta"><strong id="intro-speaker">Front Desk</strong><span id="intro-speaker-role">Coordinator</span></p>
-            <p id="intro-text">Hi, I'm Front Desk. I coordinate the team, ask you only the questions that matter, and bring you one clear verdict.</p>
+            <p class="intro-meta"><strong id="intro-speaker">Farah · Front Desk</strong><span id="intro-speaker-role">Coordinator</span></p>
+            <p id="intro-text">Hi, I'm Farah, your Front Desk. I coordinate the team, ask you only the questions that matter, and bring you one clear verdict.</p>
           </div>
         </div>
         <div class="intro-chips" role="group" aria-label="Ask this member">

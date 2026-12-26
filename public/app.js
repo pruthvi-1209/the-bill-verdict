@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing } from "./agent-orchestration.js";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatarSvg } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -166,13 +166,13 @@ ${App.state.claimMailsText}`);
 
     return [
       {
-        key: "bill", name: "Bill Desk", initial: "B",
+        key: "bill", name: "Bina · Bill Desk", person: "Bina", initial: "B",
         action: `Reading ${a.lines.length} bill lines…`,
         result: `${a.lines.length} lines · ${App.inr(a.computedTotal)} · ${q.length} to question (${App.inr(a.questionable)})`,
         chips: billChips.length ? billChips : ["No questionable lines"],
       },
       {
-        key: "policy", name: "Policy Desk", initial: "P",
+        key: "policy", name: "Pia · Policy Desk", person: "Pia", initial: "P",
         action: hasPolicy ? "Checking policy terms…" : "Looking for policy…",
         result: hasPolicy
           ? `Cover ${App.inr(p.sumInsured)} · room ${App.inr(p.roomRentLimitPerDay)}/day · co-pay ${p.coPayPercent}%`
@@ -182,7 +182,7 @@ ${App.state.claimMailsText}`);
           : ["Add policy to sharpen"],
       },
       {
-        key: "claim", name: "Claim Desk", initial: "C",
+        key: "claim", name: "Clara · Claim Desk", person: "Clara", initial: "C",
         action: mailOutcomes.length ? `Scanning ${mailOutcomes.length} claim mails…` : "Checking claim readiness…",
         result: mailOutcomes.length
           ? `${claimMails.length} paid (${App.inr(previous)}) · ${ignored.length} ignored · payout capped ${App.inr(a.insurance.expectedPayout)}`
@@ -191,7 +191,7 @@ ${App.state.claimMailsText}`);
         substeps: mailOutcomes,
       },
       {
-        key: "rights", name: "Rights Desk", initial: "R",
+        key: "rights", name: "Rhea · Rights Desk", person: "Rhea", initial: "R",
         action: "Preparing your action…",
         result: q.length
           ? `Grievance drafted for ${q.length} charge(s) · ${a.hospitalEmail ? a.hospitalEmail : "hospital email needed from you"}`
@@ -226,7 +226,7 @@ ${App.state.claimMailsText}`);
     if (App.state.policyDeclined) {
       desks.policy.state = "declined";
       desks.policy.action = "Declined earlier for this bill — local policy maths used.";
-      desks.policy.result = "Policy Desk declined by you; local maths used.";
+      desks.policy.result = "Pia declined by you; local maths used.";
     }
     const evidence = Object.fromEntries(App.deskWork(a, context).map((d) => [d.key, d]));
     const started = Date.now();
@@ -236,13 +236,13 @@ ${App.state.claimMailsText}`);
     out.innerHTML = `
     <div class="work-shell" role="status" aria-label="Your bill team working">
       <div class="work-head"><div><p class="work-eyebrow">${App.esc(title)}</p>
-      <h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning your mails." : "Your team is on it."}</h2>
-      <p class="work-front" id="work-front">Front Desk is gathering the team…</p></div>
+      <h2>${context.mode === "claim-mails" ? "Clara is rescanning your mails." : "Your team is on it."}</h2>
+      <p class="work-front" id="work-front">Farah is gathering the team…</p></div>
       <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       <div class="work-desks">
         ${DESKS.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
-          <span class="work-avatar" aria-hidden="true">${d.initial}</span>
+          <span class="work-avatar" data-key="${d.key}" role="img" aria-label="${d.person}, ${d.desk} bot avatar">${botAvatarSvg(d.key)}</span>
           <div class="work-desk-main">
             <div class="work-desk-top"><strong>${d.name}</strong><span class="work-status">Waiting</span></div>
             <p class="work-action">${App.esc(d.waiting)}</p>
@@ -258,7 +258,7 @@ ${App.state.claimMailsText}`);
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
 
     // Left rail becomes the team chat: same real events, presented as a
-    // team working together. Front Desk coordinates from the right, desks
+    // team working together. Farah coordinates from the right, desks
     // report from the left, typing shows only while a desk truly runs.
     document.body.classList.add("agent-room-on");
     document.body.classList.add("questions-gate");
@@ -283,8 +283,7 @@ ${App.state.claimMailsText}`);
       }
     }, 500);
     let lastSender = "";
-    const memberOf = (key) => DESKS.find((d) => d.key === key)
-      || { key: "front", name: "Front Desk", initial: "F", role: "Coordinator" };
+    const memberOf = (key) => teamMember(key);
     const scrollChat = () => { if (roomFeed) roomFeed.scrollTop = roomFeed.scrollHeight; };
     // Typing bubbles sit at the bottom, only for desks whose real state is
     // working/consent right now.
@@ -298,7 +297,7 @@ ${App.state.claimMailsText}`);
         li.className = "chat-msg chat-typing";
         li.dataset.key = d.key;
         li.setAttribute("aria-label", state === "consent" ? `${d.name} waiting for your OK` : `${d.name} is working`);
-        li.innerHTML = `<span class="team-avatar" data-key="${d.key}" aria-hidden="true">${d.initial}</span>
+        li.innerHTML = `<span class="team-avatar" data-key="${d.key}" aria-hidden="true">${botAvatarSvg(d.key)}</span>
           <div class="chat-bubble typing-bubble"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>${state === "consent" ? `<span class="typing-note">waiting for your OK</span>` : ""}</div>`;
         roomFeed.appendChild(li);
       }
@@ -313,7 +312,7 @@ ${App.state.claimMailsText}`);
         if (check) {
           check.dataset.state = state;
           const mark = { done: "✓", failed: "✕", declined: "— declined", skipped: "— skipped", consent: "? your OK", working: "…", waiting: "…" }[state] || "…";
-          check.textContent = `${d.name.replace(" Desk", "")} ${mark}`;
+          check.textContent = `${d.person} ${mark}`;
         }
       }
       const front = document.querySelector('[data-member="front"]');
@@ -339,9 +338,9 @@ ${App.state.claimMailsText}`);
       const li = document.createElement("li");
       li.className = `chat-msg from-${key === "front" ? "front" : "desk"} kind-${item.kind || "step"}${grouped ? " grouped" : ""}`;
       li.dataset.key = key;
-      li.innerHTML = `<span class="team-avatar" data-key="${key}" aria-hidden="true">${member.initial}</span>
+      li.innerHTML = `<span class="team-avatar" data-key="${key}" aria-hidden="true">${botAvatarSvg(key)}</span>
         <div class="chat-main">
-          <p class="chat-meta"><strong>${App.esc(item.who)}</strong><span class="chat-role">${App.esc(member.role)}</span><time>${secs}s</time>${item.kind === "assign" && item.to ? `<span class="chat-to">Front → ${App.esc(memberOf(item.to).name)}</span>` : ""}</p>
+          <p class="chat-meta"><strong>${App.esc(item.who)}</strong><span class="chat-role">${App.esc(member.role)}</span><time>${secs}s</time>${item.kind === "assign" && item.to ? `<span class="chat-to">Farah → ${App.esc(memberOf(item.to).person)}</span>` : ""}</p>
           <div class="chat-bubble"><p>${App.esc(item.text)}</p>${substeps}${chips ? `<div class="chat-chips">${chips}</div>` : ""}${details}</div>
         </div>`;
       roomFeed.appendChild(li);
@@ -392,8 +391,8 @@ ${App.state.claimMailsText}`);
       if (detail.phase !== "waiting" && detail.decision === "decline") App.state.policyDeclined = true;
       if (detail.phase !== "waiting") {
         App.state.consentReceipt = detail.decision === "decline"
-          ? "Policy Desk declined — local maths used."
-          : "Policy Desk consent given.";
+          ? "Pia declined — local maths used."
+          : "Pia consent given.";
       }
       App.renderNeedsYou();
       if (App.state.agentTurnEnded && App.state.gateActive) App.maybeReveal();
@@ -431,7 +430,7 @@ ${App.state.claimMailsText}`);
         outcome = { status: "skipped" };
       } else if (!engine || typeof engine.streamTurn !== "function") {
         outcome = { status: "unavailable", error: "assistant did not load" };
-        addFeed({ who: "Front Desk", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
+        addFeed({ who: "Farah · Front Desk", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
       } else {
         // Queue behind a chat turn the visitor already started.
         const queueDeadline = Date.now() + 90000;
@@ -465,11 +464,11 @@ ${App.state.claimMailsText}`);
           const turn = (async () => {
             try { await runTurn(null); } catch (error) {
               if (!missingDesks(desks).length) throw error;
-              addFeed({ who: "Front Desk", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
+              addFeed({ who: "Farah · Front Desk", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks);
             if (missing.length && !skipped && Date.now() - started < 50000) {
-              addFeed({ who: "Front Desk", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
+              addFeed({ who: "Farah · Front Desk", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
             }
@@ -512,7 +511,7 @@ ${App.state.claimMailsText}`);
     if (elapsedEl) elapsedEl.textContent = finalSecs;
     if (roomElapsed) roomElapsed.textContent = finalSecs;
     App.state.agentOutcome = agentOutcome(desks, { ...outcome, elapsedMs });
-    addFeed({ who: "Front Desk", key: "front", kind: "summary",
+    addFeed({ who: "Farah · Front Desk", key: "front", kind: "summary",
       text: teamClosing(desks, { status: outcome.status, questionsLeft: App.requiredQuestions().length }) });
     if (run === App.state.workRun) syncTeam();
     if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Team chat kept as your audit trail — New bill restores the start screen.`;
@@ -581,8 +580,8 @@ ${App.state.claimMailsText}`);
     const a = App.state.audit;
     const dismissed = App.state.dismissedQuestions;
     const cards = [];
-    if (App.state.consentWaiting) cards.push({ id: "consent", title: "Allow Policy Desk?",
-      why: "Separate-origin peer checks policy rules. Aggregate amounts only, no personal details.",
+    if (App.state.consentWaiting) cards.push({ id: "consent", asker: "policy", title: "Allow Pia · Policy Desk?",
+      why: "Pia works from a separate site and checks policy rules. Aggregate amounts only, no personal details.",
       body: `<div class="q-actions">
         <button type="button" class="cta" data-consent-proxy="allow">Allow once</button>
         <button type="button" data-consent-proxy="always">Always allow</button>
@@ -590,8 +589,8 @@ ${App.state.claimMailsText}`);
         <p class="q-note">This presses the actual consent card in Ask below.</p>` });
     if (a) {
       for (const l of a.lines.filter((x) => x.unclear && !App.state.definitions[x.id] && !App.state.flags[`line-${x.id}`])) {
-        cards.push({ id: `unclear-${l.id}`, title: `What is “${App.esc(l.label)}”?`,
-          why: `Line ${l.id} · ${App.inr(l.amount)}. We won't guess — your words go in the audit trail.`,
+        cards.push({ id: `unclear-${l.id}`, asker: "bill", title: `What is “${App.esc(l.label)}”?`,
+          why: `Bina found line ${l.id} · ${App.inr(l.amount)}. She won't guess — your words go in the audit trail.`,
           body: `<div class="chip-row">${[["Pharmacy item","Pharmacy"],["Doctor charge","Doctor charges"],["Lab test","Lab & diagnostics"],["Consumable","Consumables"],["Room / nursing","Nursing"]].map(([label,cat]) => `<button type="button" data-q-chip="${l.id}" data-category="${cat}" data-label="${label}">${label}</button>`).join("")}</div>
             <input id="q-define-${l.id}" placeholder="Your words" aria-label="Define unclear line">
             <div class="q-actions"><button type="button" class="cta" data-q-define="${l.id}">Save definition</button>
@@ -609,8 +608,8 @@ ${App.state.claimMailsText}`);
         why: noPolicy ? "Policy terms sharpen payout maths beyond sample terms." : "Paid claim mails validate remaining cover.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-sharpen>Add claim mails / policy</button>
           <button type="button" data-q-dismiss="sharpen">Not now</button></div>` });
-      if (!App.state.gateActive && a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", title: "Approve the grievance letter?",
-        why: "Nothing sends without your exact approval in the Action tab.",
+      if (!App.state.gateActive && a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", asker: "rights", title: "Approve the grievance letter?",
+        why: "Rhea prepared it. Nothing sends without your exact approval in the Action tab.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
           <button type="button" data-q-dismiss="approval">Not now</button></div>` });
       if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded) {
@@ -633,7 +632,7 @@ ${App.state.claimMailsText}`);
       ? `${gate.cleared} of ${gate.total} cleared · ${gate.left} required left`
       : `1 of ${cards.length} needs you`;
     host.innerHTML = `<p class="q-progress">${progress}</p>
-      <article class="q-card"><h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
+      <article class="q-card">${first.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${first.asker}" aria-hidden="true">${botAvatarSvg(first.asker)}</span><span>${teamMember(first.asker).name} asks</span></p>` : ""}<h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
       ${rest.length ? `<p class="q-next">Next: ${rest.map((c) => c.title).join(" · ")}</p>` : ""}${receipt}`;
     host.querySelectorAll("[data-consent-proxy]").forEach((b) => b.onclick = () => {
       const want = b.dataset.consentProxy;
@@ -736,7 +735,7 @@ ${App.state.claimMailsText}`);
         <div class="card-desks">${DESKS.map((d) => {
           const st = App.state.deskStates?.[d.key]?.state;
           const mark = deskChipMark(st);
-          return `<span>${d.name.replace(" Desk", "")} ${mark}</span>`;
+          return `<span>${d.person} · ${d.desk.replace(" Desk", "")} ${mark}</span>`;
         }).join("")}<span class="desk-note">${questionableCount} to question · ${documentsHave}/${a.documents.length} docs</span></div>
         ${(a.advanceReceived || a.preauthorisedAmount || a.netPayable) ? `<p class="hero-foot">${[a.advanceReceived ? `Advance ${App.inr(a.advanceReceived)}` : "", a.preauthorisedAmount ? `Pre-approved ${App.inr(a.preauthorisedAmount)}` : "", a.netPayable ? `Net on bill ${App.inr(a.netPayable)}` : ""].filter(Boolean).join(" · ")}</p>` : ""}
       </div>
@@ -797,7 +796,7 @@ ${App.state.claimMailsText}`);
         ${claimMails.length ? `<h3 class="fold-h">From your claim mails</h3>
           <div class="claim-mail-list">${claimMails.map((c) => `<article class="claim-mail"><span>✓</span><div><strong>${App.esc(c.id || "Claim")}</strong><p>${App.inr(c.amount)} paid${c.date ? ` on ${App.esc(c.date)}` : ""}</p><small>${App.esc(c.subject || "Claim settlement mail")}</small></div></article>`).join("")}</div>
           ${ignoredMails.length ? `<details class="ignored-mails"><summary>Ignored ${ignoredMails.length} mail(s) — duplicate / rejected / pre-authorisation</summary><ul>${ignoredMails.map((m) => `<li><strong>${App.esc(m.id || "Mail")}</strong> — ${App.esc(m.reason)}<br><small>${App.esc(m.subject || "")}</small></li>`).join("")}</ul></details>` : ""}` : `<p class="muted">+ Add claim mails to sharpen this.</p>`}
-        <p class="muted small">Policy Desk asks consent before contact.</p>
+        <p class="muted small">Pia asks consent before contact.</p>
       </section>
 
       <section class="tab-panel" tabindex="0" data-panel="Claim" ${activeTab === "Claim" ? "" : "hidden"}>
@@ -830,7 +829,7 @@ ${App.state.claimMailsText}`);
         <ul class="privacy-receipt">
           <li>Bill parsing, claim-mail parsing and maths ran in your browser.</li>
           <li>Assistant messages go to the model provider you choose, or the site default free-model proxy.</li>
-          <li>Policy Desk peer: only after consent; private context fields named in the network file only.</li>
+          <li>Pia (Policy Desk peer): only after consent; private context fields named in the network file only.</li>
           <li>Notes: ${Object.keys(App.state.notes).length}, flags: ${Object.keys(App.state.flags).length}, definitions: ${Object.keys(App.state.definitions).length}. Sent log: ${App.state.sentLog.length} mail draft(s), no silent sending.</li>
         </ul></details>
       </section>
@@ -968,7 +967,7 @@ ${App.state.claimMailsText}`);
     document.querySelectorAll("[data-member]").forEach((el) => { el.dataset.state = "waiting"; });
     document.querySelectorAll("[data-check]").forEach((el) => {
       el.dataset.state = "waiting";
-      el.textContent = `${el.dataset.check[0].toUpperCase()}${el.dataset.check.slice(1)} …`;
+      el.textContent = `${teamMember(el.dataset.check).person} …`;
     });
   }
 
@@ -1025,7 +1024,7 @@ ${App.state.claimMailsText}`);
       members.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.intro === key)));
       chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.introQ === topic)));
       const avatar = document.querySelector("#intro-avatar");
-      if (avatar) { avatar.dataset.key = key; avatar.textContent = member.initial; }
+      if (avatar) { avatar.dataset.key = key; avatar.innerHTML = botAvatarSvg(key); avatar.setAttribute("aria-label", `${member.person}, ${member.desk} bot avatar`); }
       const speaker = document.querySelector("#intro-speaker");
       if (speaker) speaker.textContent = member.name;
       const role = document.querySelector("#intro-speaker-role");
@@ -1044,7 +1043,15 @@ ${App.state.claimMailsText}`);
     speak("front");
   }
 
+  static hydrateBotAvatars() {
+    document.querySelectorAll(".team-avatar[data-key]").forEach((el) => {
+      const status = el.querySelector("i")?.outerHTML || "";
+      el.innerHTML = botAvatarSvg(el.dataset.key) + status;
+    });
+  }
+
   static init() {
+    App.hydrateBotAvatars();
     App.initTeamIntro();
     App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));
@@ -1107,7 +1114,7 @@ ${App.state.claimMailsText}`);
       App.state.grievance = draftGrievance(audit, Object.values(App.state.notes));
       App.state.sourceLabel = sample ? "Sample" : "";
       App.state.version += 2;
-      setBillStatus(mode === "claim-mails" ? "Claim Desk rescanning mails…" : "Real agents working…");
+      setBillStatus(mode === "claim-mails" ? "Clara rescanning mails…" : "Real agents working…");
       await App.runRealAgents(audit, { mode, sample, hasPolicy });
       App.state.animateVerdict = false;
       App.maybeReveal();

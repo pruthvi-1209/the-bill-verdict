@@ -161,7 +161,7 @@ test("desk work sequence shows actual parsed evidence, not canned copy", async (
   const policy = parsePolicy(`${billText}\n${claimText}`);
   const a = computeAudit(parseBill(billText), policy);
   const desks = App.deskWork(a, { hasPolicy: true, sample: true });
-  assert.deepEqual(desks.map((d) => d.name), ["Bill Desk", "Policy Desk", "Claim Desk", "Rights Desk"]);
+  assert.deepEqual(desks.map((d) => d.name), ["Bina · Bill Desk", "Pia · Policy Desk", "Clara · Claim Desk", "Rhea · Rights Desk"]);
   assert.match(desks[0].result, /17 lines/);
   assert.ok(desks[0].chips.some((c) => /line 8 & 9/.test(c)));
   assert.ok(desks[0].chips.some((c) => /MISC-4471/.test(c)));
@@ -199,7 +199,7 @@ test("real agent events drive desk state; no staged completion", async () => {
   assert.equal(desks.policy.state, "declined");
   // Desks that never emitted events stay waiting and are named in outcome.
   assert.equal(desks.claim.state, "waiting");
-  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 9000 }), /Claim Desk, Rights Desk did not run/);
+  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 9000 }), /Clara · Claim Desk, Rhea · Rights Desk did not run/);
   assert.match(agentOutcome(desks, { status: "failed", error: "rate limit" }), /Agents could not finish \(rate limit\) — code verdict ready/);
   assert.match(agentOutcome(desks, { status: "skipped" }), /skipped by you/);
 });
@@ -270,7 +270,7 @@ test("agent room reuses rail as team chat with real-event feed and new-bill rest
   assert.match(css, /\.agent-room-feed\{[^}]*overflow-y:auto/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /classList\.add\("agent-room-on"\)/);
-  assert.match(app, /Front →/);
+  assert.match(app, /Farah →/);
 });
 
 test("needs-you queue shows real question cards above Ask", () => {
@@ -278,7 +278,7 @@ test("needs-you queue shows real question cards above Ask", () => {
   assert.match(html, /Needs you/);
   assert.ok(html.indexOf('id="needs-you"') < html.indexOf('id="agent-app"'));
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  for (const marker of ["Allow Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry failed desks"]) {
+  for (const marker of ["Allow Pia · Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry failed desks"]) {
     assert.ok(app.includes(marker), marker);
   }
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
@@ -335,10 +335,10 @@ test("terminal outcome: done/declined desks beat timeout or front error", async 
   desks.rights.state = "done"; desks.policy.state = "declined";
   assert.equal(resolveOutcome(desks, "timeout"), "completed");
   assert.equal(resolveOutcome(desks, "failed"), "completed");
-  assert.match(agentOutcome(desks, { status: "timeout", elapsedMs: 75000 }), /finished in 75s · Policy Desk declined/);
+  assert.match(agentOutcome(desks, { status: "timeout", elapsedMs: 75000 }), /finished in 75s · Pia declined/);
   desks.claim.state = "failed";
   assert.equal(resolveOutcome(desks, "timeout"), "timeout");
-  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 5000 }), /Claim Desk failed/);
+  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 5000 }), /Clara · Claim Desk failed/);
   // Declined Policy is excluded from later runs for the same bill.
   const prompt = orchestrationPrompt({ mode: "claim-mails", exclude: ["policy"] });
   assert.doesNotMatch(prompt, /policy_desk partner/);
@@ -400,12 +400,12 @@ test("team chat language comes from real events, tool names behind details", asy
   const intro = applyAgentEvent(desks, { type: "turn.started" }, 0).feed;
   assert.equal(intro.key, "front");
   assert.match(intro.text, /Team, we have a bill to check/);
-  // Delegation becomes a Front Desk assignment, not a scan log line.
+  // Delegation becomes an Farah assignment, not a scan log line.
   const assign = applyAgentEvent(desks,
     { type: "tool.started", source: { agent: "bill_verdict_assistant" }, tool: { name: "bill_desk" } }, 1000).feed;
   assert.equal(assign.kind, "assign");
   assert.equal(assign.to, "bill");
-  assert.match(assign.text, /Bill Desk, please check every charge/);
+  assert.match(assign.text, /Bina, please check every charge/);
   // Tool call becomes a human step; raw name only in the details field.
   const step = applyAgentEvent(desks,
     { type: "tool.started", source: { agent: "bill_desk" }, tool: { name: "website_run_audit" } }, 2000).feed;
@@ -429,9 +429,9 @@ test("team chat language comes from real events, tool names behind details", asy
   // Closing roll-call names missing desks; no invented messages for them.
   desks.bill.state = "done"; desks.rights.state = "done";
   const closing = teamClosing(desks, { status: "completed", questionsLeft: 1 });
-  assert.match(closing, /Bill Desk, Rights Desk reported in/);
-  assert.match(closing, /Policy Desk was declined/);
-  assert.match(closing, /Claim Desk couldn't finish/);
+  assert.match(closing, /Bina · Bill Desk, Rhea · Rights Desk reported in/);
+  assert.match(closing, /Pia was declined/);
+  assert.match(closing, /Clara · Claim Desk couldn't finish/);
   assert.match(closing, /Answer the question on the right/);
   assert.match(teamClosing(desks, { status: "skipped" }), /skipped the team check/);
 });
@@ -487,4 +487,36 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.intro-member\[aria-pressed=true\]/);
   assert.match(css, /\.intro-bubble\{/);
+});
+
+test("agents have role-matching names and bot avatars everywhere", async () => {
+  const { TEAM, DESKS, TEAM_INTRO, botAvatarSvg, teamMember } =
+    await import("../public/agent-orchestration.js");
+  assert.deepEqual(TEAM.map((m) => [m.person, m.desk]), [
+    ["Farah", "Front Desk"], ["Bina", "Bill Desk"], ["Pia", "Policy Desk"],
+    ["Clara", "Claim Desk"], ["Rhea", "Rights Desk"],
+  ]);
+  assert.deepEqual(DESKS.map((d) => d.agent),
+    ["bill_desk", "policy_desk", "claim_desk", "rights_desk"]); // IDs unchanged
+  for (const m of TEAM) {
+    assert.equal(m.name, `${m.person} · ${m.desk}`);
+    assert.match(TEAM_INTRO[m.key].intro, new RegExp(`I'm ${m.person}`));
+    const svg = botAvatarSvg(m.key, { label: true });
+    assert.match(svg, /class="bot-avatar"/);
+    assert.match(svg, new RegExp(`aria-label="${m.person}, ${m.desk} bot avatar"`));
+    assert.match(svg, /<rect x="11" y="11" width="26" height="26" rx="9\.5"/); // bot head
+    assert.match(svg, /<circle cx="36" cy="36" r="8"/); // role badge
+  }
+  assert.match(botAvatarSvg("front"), /M13\.5 23a10\.5/); // headset
+  assert.match(botAvatarSvg("claim"), /₹/); // rupee coin
+  assert.equal(teamMember("policy").person, "Pia");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  for (const name of ["Farah", "Bina", "Pia", "Clara", "Rhea"]) assert.ok(html.includes(name), name);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /hydrateBotAvatars\(\)/);
+  assert.match(app, /botAvatarSvg\(d\.key\)/);
+  assert.match(app, /q-asker/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.bot-avatar\{/);
+  assert.match(css, /--bot-bg/);
 });
