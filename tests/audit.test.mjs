@@ -208,19 +208,18 @@ test("orchestration prompt forces one parallel batch without bill text", async (
   const { orchestrationPrompt, missingDesks, initialDeskState } = await import("../public/agent-orchestration.js");
   const prompt = orchestrationPrompt({ mode: "claim-mails", sample: true, claimMailCount: 5 });
   assert.match(prompt, /\[ORCHESTRATE\]/);
-  assert.match(prompt, /exactly 4 parallel tool call\(s\) in ONE batch, no text before them, no website_\* tools yourself/);
-  for (const desk of ["bill_desk", "policy_desk partner", "claim_desk", "rights_desk"]) assert.match(prompt, new RegExp(desk));
-  assert.match(prompt, /website_run_audit once/);
-  assert.match(prompt, /website_draft_grievance once, never send/);
+  assert.match(prompt, /exactly 1 parallel tool call\(s\) in ONE batch, no text before them, no website_\* tools yourself/);
+  assert.match(prompt, /policy_desk partner/); assert.doesNotMatch(prompt, /bill_desk \{|claim_desk \{|rights_desk \{/);
+  assert.match(prompt, /Code desks \(Bill, Claim, Rights\) already reported/);
+  assert.match(prompt, /Manager synthesis/);
   assert.match(prompt, /under 140 characters/);
   assert.doesNotMatch(prompt, /MISC-4471|Aarogya|CLM-2025/);
   // Retry prompt names only missing desks.
   const desks = initialDeskState();
   desks.claim.state = "done"; desks.policy.state = "declined";
-  assert.deepEqual(missingDesks(desks), ["bill", "rights"]);
+  assert.deepEqual(missingDesks(desks), ["bill", "rights"]); // state helper unchanged; prompt delegates policy only
   const retry = orchestrationPrompt({ only: missingDesks(desks) });
-  assert.match(retry, /ORCHESTRATE-RETRY/);
-  assert.match(retry, /exactly 2 parallel/);
+  assert.equal(retry, ""); // code desks never rerun via LLM
   assert.doesNotMatch(retry, /claim_desk \{/);
 });
 
@@ -342,7 +341,7 @@ test("terminal outcome: done/declined desks beat timeout or front error", async 
   // Declined Policy is excluded from later runs for the same bill.
   const prompt = orchestrationPrompt({ mode: "claim-mails", exclude: ["policy"] });
   assert.doesNotMatch(prompt, /policy_desk partner/);
-  assert.match(prompt, /exactly 3 parallel/);
+  assert.equal(prompt, ""); // policy excluded: no LLM delegation at all
 });
 
 test("reveal waits for agents or explicit fallback; new bill fully resets", () => {
@@ -784,7 +783,7 @@ test("Policy peer timeout: bounded fallback, main Gemini proxy, retry-only, no s
   const peerNet = JSON.parse(readFileSync(new URL("../peer-policy/public/policy_desk.network.json", import.meta.url), "utf8"));
   assert.equal(peerNet.llm_config.model_name, "gemini-3.1-flash-lite");
   assert.equal(peerNet.cruse, undefined); // no render_cruse tool loop on the peer
-  assert.deepEqual(peerNet.tools[0].tools, ["website_get_policy_rules"]);
+  assert.deepEqual(peerNet.tools[0].tools, ["website_get_policy_rules", "website_explain_policy_term"]);
   const { onRequestPost, onRequestOptions } = await import("../functions/api/llm/chat/completions.js");
   const pre = onRequestOptions({ request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions",
     { method: "OPTIONS", headers: { Origin: "https://the-bill-verdict-policy.pages.dev" } }) });
@@ -934,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226x/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226x/);
+  assert.match(html, /styles\.css\?v=20261226y/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226y/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -982,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226x"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226y"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1032,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226x"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226x/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226y"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226y/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1132,7 +1131,7 @@ test("verdict only on Show verdict click; @ picker visible; dim clears; Manager 
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(app, /verdictReady: false, verdictShown: false/);
   assert.match(app, /verdict-ready-bar/); assert.match(app, /✓ Verdict ready/); assert.match(app, /data-show-verdict>Show verdict</);
-  assert.match(app, /Ask any of us with @ first/);
+  assert.match(app, /verdictReadyMessage/);
   assert.match(app, /static showVerdict\(\)/);
   assert.match(app, /verdictShown = true/);
   // maybeReveal ready path must not render verdict directly
@@ -1172,4 +1171,25 @@ test("premium C verdict: tabs, letter approval, chat under all tabs, fallback ba
   assert.match(css, /body\.verdict-revealed \.app-shell\{display:block!important/);
   assert.match(css, /\.premium-hero \.card-hero-number\{font-size:64px!important/);
   assert.match(css, /\.verdict-chat \.tag-picker/);
+});
+
+test("P0: health, forced provider, code desks, honest ready, transcript", async () => {
+  const { onRequestGet } = await import("../functions/api/health.js");
+  const res = await onRequestGet({ request: new Request("https://x/api/health"), env: { GEMINI_API_KEY: "secret-value", AI: { run: async () => ({ response: "OK" }) } } });
+  const body = await res.text();
+  assert.doesNotMatch(body, /secret-value/);
+  assert.match(body, /"binding":true/);
+  const probe = await onRequestGet({ request: new Request("https://x/api/health?probe=workers-ai"), env: { AI: { run: async () => ({ response: "OK" }) } } });
+  assert.match(await probe.text(), /"ok":true/);
+  const { onRequestPost } = await import("../functions/api/llm/chat/completions.js");
+  const forced = await onRequestPost({ request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "gemini-3.1-flash-lite", provider: "workers-ai", messages: [{ role: "user", content: "hi" }] }) }), env: { AI: { run: async () => ({ response: "OK" }) }, GEMINI_API_KEY: "x" } });
+  assert.equal(forced.headers.get("X-BillVerdict-Provider"), "workers-ai-free");
+  const { verdictReadyMessage, initialDeskState } = await import("../public/agent-orchestration.js");
+  const desks = initialDeskState(); desks.policy.state = "failed";
+  assert.match(verdictReadyMessage(desks), /Policy Desk could not finish/);
+  assert.doesNotMatch(verdictReadyMessage(desks), /All checks are done/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /CODE_DESKS/); assert.match(app, /teamTranscript/); assert.match(app, /appendQuestionOutcome/);
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="landing-chat"[\s\S]*data-agent-check="input"[\s\S]*data-agent-check="send"/);
 });

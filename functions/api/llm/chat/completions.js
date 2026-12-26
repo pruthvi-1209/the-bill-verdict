@@ -185,6 +185,10 @@ async function handlePost({ request, env }) {
   let body;
   try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }
   body = { ...body, max_tokens: Math.min(body.max_tokens || 320, 320) };
+  // Safely forced provider for health testing: allowlist only, stripped
+  // before any upstream call, never carries keys or arbitrary routing.
+  const forced = ["gemini", "workers-ai", "openrouter"].includes(body.provider) ? body.provider : null;
+  delete body.provider;
   const tried = [];
   const errors = [];
   const quotaResponse = () => new Response(JSON.stringify({ error: { message: `Free AI quota ran out (${tried.join(" → ") || "no provider"}). Code verdict still works; add your own key in Model settings or try tomorrow.` } }), {
@@ -231,6 +235,9 @@ async function handlePost({ request, env }) {
     return null;
   };
 
+  if (forced === "workers-ai") return (await tryWorkers()) || new Response(JSON.stringify({ error: { message: "Workers AI binding unavailable or failed." } }), { status: 503, headers: { "Content-Type": "application/json", "X-BillVerdict-Provider": "workers-ai-free" } });
+  if (forced === "gemini") return (await tryGemini()) || quotaResponse();
+  if (forced === "openrouter") return (await tryOpenRouter(1)) || quotaResponse();
   if (/^gemini-/.test(body.model || "")) {
     // Required order: Gemini primary -> Workers AI -> OpenRouter free,
     // all inside one bounded deadline. A quota error never waits/rotates.

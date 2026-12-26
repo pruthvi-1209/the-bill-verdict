@@ -50,12 +50,17 @@
         }
       },
       "tools": [
-        "website_get_policy_rules"
+        "website_get_policy_rules",
+        "website_explain_policy_term"
       ]
     },
     {
       "name": "website_get_policy_rules",
       "toolbox": "website_get_policy_rules"
+    },
+    {
+      "name": "website_explain_policy_term",
+      "toolbox": "website_explain_policy_term"
     }
   ]
 }

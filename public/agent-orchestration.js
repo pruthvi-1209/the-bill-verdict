@@ -314,6 +314,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
   }
 }
 
+export const CODE_DESKS = ["bill", "claim", "rights"];
 const DESK_REQUESTS = {
   bill: 'bill_desk {"request":"[ORCHESTRATE] Bill already loaded. Call website_run_audit once. Reply max 25 words: lines, total, questionable charges with line numbers."}',
   policy: 'policy_desk partner {"request":"Room limit, co-pay, previous claims: how do they cut payout? Aggregate only."}',
@@ -340,20 +341,32 @@ export function missingDesks(desks) {
 }
 
 export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCount = 0, only = null, exclude = [] } = {}) {
-  const all = (mode === "claim-mails" ? ["claim", "bill", "policy", "rights"] : ["bill", "policy", "claim", "rights"]).filter((k) => !exclude.includes(k));
-  const keys = only?.length ? all.filter((k) => only.includes(k)) : all;
+  // Quota sustain: Bill/Claim/Rights are deterministic code desks (evidence
+  // already computed in page). The ONLY delegated LLM agent is the
+  // separate-origin Policy Desk peer; Manager synthesis is this turn's
+  // final message. @-tag questions are the only other on-demand calls.
+  const keys = ["policy"].filter((k) => !exclude.includes(k) && (!only?.length || only.includes(k)));
   const retry = Boolean(only?.length);
+  if (!keys.length) return "";
   return [
     retry
-      ? "[ORCHESTRATE-RETRY] Some desks did not finish. Bill/policy/claim mails are ALREADY in page state."
-      : "[ORCHESTRATE] Real desk run. Bill, policy terms and claim mails are ALREADY loaded in page state.",
-    mode === "claim-mails" && !retry ? `Claim mails rescanned by code (${claimMailCount} in page state); Claim Desk reports paid vs ignored from tool evidence.` : "",
-    `Manager: your FIRST response must be exactly ${keys.length} parallel tool call(s) in ONE batch, no text before them, no website_* tools yourself:`,
-    ...keys.map((k) => `- ${DESK_REQUESTS[k]}`),
+      ? "[ORCHESTRATE-RETRY] Policy Desk did not finish. Bill/policy/claim mails are ALREADY in page state. Code desks already reported; do not rerun them."
+      : "[ORCHESTRATE] Code desks (Bill, Claim, Rights) already reported from deterministic evidence. Delegate ONLY the Policy Desk peer.",
+    mode === "claim-mails" && !retry ? `Claim mails rescanned by code (${claimMailCount} in page state).` : "",
+    `Manager: your FIRST response must be exactly 1 parallel tool call(s) in ONE batch, no text before them, no website_* tools yourself:`,
+    `- ${DESK_REQUESTS.policy}`,
     "Policy partner request stays under 140 characters, aggregate only, no names/emails/policy numbers. If declined/failed, continue and name it.",
-    "After results: final max 35 words (optional if quota), numbers only from desk/tool results, name failed/declined desks.",
+    "After the result: Manager synthesis, final max 35 words, numbers only from code-desk evidence and the Policy result, name failed/declined Policy Desk honestly.",
     sample ? "Sample data; label it sample." : "",
   ].filter(Boolean).join("\n");
+}
+
+export function verdictReadyMessage(desks) {
+  const failed = DESKS.filter((d) => desks?.[d.key]?.state === "failed").map((d) => d.name);
+  const declined = desks?.policy?.state === "declined";
+  if (failed.length) return `${failed.join(", ")} could not finish, so part of this verdict is a code estimate — your questions are clear. Ask any of us with @ first if you like — tap Show verdict below when you are ready.`;
+  if (declined) return "Policy Desk was declined, so local policy maths covered it — your questions are clear. Ask any of us with @ first if you like — tap Show verdict below when you are ready.";
+  return "All checks are done and your questions are clear. Ask any of us with @ first if you like — tap Show verdict below when you are ready.";
 }
 
 // Manager closing message, from real desk states only. A desk that

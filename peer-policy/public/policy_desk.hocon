@@ -37,7 +37,9 @@ How to work: call website_get_policy_rules ONCE, then reply immediately, max 25 
                 "to_downstream": { "sly_data": ["audit_id", "confidence_level"] },
                 "to_upstream": { "sly_data": ["audit_id", "confidence_level"] }
             },
-            "tools": ["website_get_policy_rules"]
-        }
+            "tools": ["website_get_policy_rules", "website_explain_policy_term"]
+        },
+        { "name": "website_get_policy_rules", "toolbox": "website_get_policy_rules" },
+        { "name": "website_explain_policy_term", "toolbox": "website_explain_policy_term" }
     ]
 }

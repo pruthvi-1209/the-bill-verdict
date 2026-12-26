@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226x";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226x";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226y";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226y";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -12,7 +12,7 @@ export class App {
     workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
     consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
     gateActive: false, gateTotal: 0, gateSeen: {}, fallbackChosen: false, agentTurnEnded: false,
-    verdictReady: false, verdictShown: false,
+    verdictReady: false, verdictShown: false, teamTranscript: "",
     policyDeclined: false, billFingerprint: "", runStartedAt: 0, quotaExhausted: false, agentRunInFlight: null,
   };
 
@@ -444,6 +444,19 @@ ${App.state.claimMailsText}`);
     syncTeam();
     if (only?.length) addFeed({ who: "Manager", key: "front", kind: "step",
       text: `Retrying ${only.map((k) => memberOf(k).label).join(", ")} only — the other reports stand.` });
+    // Deterministic code desks report instantly from evidence — no LLM
+    // call burned per desk. Only Policy peer + Manager synthesis use AI.
+    for (const key of CODE_DESKS) {
+      if (only && !only.includes(key)) continue;
+      if (desks[key].state === "done") continue;
+      desks[key].state = "done"; desks[key].endedAt = Date.now();
+      desks[key].result = evidence[key]?.result || "Code check done.";
+      desks[key].action = "";
+      addFeed({ who: memberOf(key).label, key, kind: "report", text: desks[key].result },
+        { chips: evidence[key]?.chips || [], substeps: key === "claim" ? evidence[key]?.substeps || [] : [] });
+      paintDesk(key);
+    }
+    syncTeam();
     const handleEvent = (event) => {
       if (terminalReleased) return; // background zombie events never mutate a released verdict
       if (/free-models-per-day|daily quota|quota|resource_exhausted|rate.?limit/i.test(`${event.error || ""} ${event.resultPreview || ""}`)) App.state.quotaExhausted = true;
@@ -522,7 +535,10 @@ ${App.state.claimMailsText}`);
     };
     let outcome;
     try {
-      const engine = await Promise.race([App.assistantEngine(), skipPromise.then(() => "skipped")]);
+      const policyNeeded = !App.state.policyDeclined && (!only || only.includes("policy"));
+      const engine = policyNeeded ? await Promise.race([App.assistantEngine(), skipPromise.then(() => "skipped")]) : null;
+      if (!policyNeeded) outcome = { status: "completed" };
+      else
       if (engine === "skipped" || skipped) {
         outcome = { status: "skipped" };
       } else if (!engine || typeof engine.streamTurn !== "function") {
@@ -742,7 +758,7 @@ ${App.state.claimMailsText}`);
       li.innerHTML = `<span class="team-avatar" data-key="front" data-bot-state="done" aria-hidden="true">${botAvatar("front")}</span>
         <div class="chat-main">
           <p class="chat-meta"><strong>Manager</strong></p>
-          <div class="chat-bubble"><p>All checks are done and your questions are clear. Ask any of us with @ first if you like — tap Show verdict below when you are ready.</p></div>
+          <div class="chat-bubble"><p>${App.esc(verdictReadyMessage(App.state.deskStates))}</p></div>
         </div>`;
       feed.appendChild(li);
     }
@@ -765,6 +781,8 @@ ${App.state.claimMailsText}`);
   }
 
   static showVerdict() {
+    const feed = document.querySelector("#team-chat-feed");
+    if (feed) App.state.teamTranscript = feed.innerHTML;
     App.state.verdictShown = true;
     App.state.verdictReady = false;
     App.state.gateActive = false;
@@ -925,8 +943,8 @@ ${App.state.claimMailsText}`);
   static teamComposer() {
     return `<form class="team-composer" data-tag-composer>
       <label class="sr-only" for="team-tag-input">Message your team. Type @ to tag an agent.</label>
-      <input id="team-tag-input" data-tag-input autocomplete="off" placeholder="Message your team… type @ to tag an agent">
-      <button type="submit" class="cta team-send">Send</button>
+      <input id="team-tag-input" data-tag-input data-agent-check="input" autocomplete="off" placeholder="Message your team… type @ to tag an agent">
+      <button type="submit" class="cta team-send" data-agent-check="send">Send</button>
       <div class="tag-pills" aria-label="Tag an agent">${TEAM.map((m) => `<button type="button" data-tag-pill="${m.key}">@${m.label}</button>`).join("")}</div>
     </form>`;
   }
@@ -1085,6 +1103,16 @@ ${App.state.claimMailsText}`);
   }
 
 
+  static appendQuestionOutcome(text) {
+    const feed = document.querySelector("#team-chat-feed");
+    if (!feed) return;
+    const user = document.createElement("li");
+    user.className = "chat-msg from-user question-outcome";
+    user.innerHTML = `<div class="chat-main"><div class="chat-meta"><strong>You</strong></div><div class="chat-bubble"><p>${App.esc(text)}</p></div></div>`;
+    feed.appendChild(user); feed.scrollTop = feed.scrollHeight;
+    App.state.teamTranscript = feed.innerHTML;
+  }
+
   static appendConsentOutcome(want) {
     const feed = document.querySelector("#team-chat-feed");
     if (!feed || feed.querySelector("[data-consent-outcome]")) return;
@@ -1199,6 +1227,7 @@ ${App.state.claimMailsText}`);
     host.querySelectorAll("[data-q-define]").forEach((b) => b.onclick = () => {
       const input = host.querySelector(`[data-q-input="${b.dataset.qDefine}"]`);
       if (!input.value.trim()) return;
+      App.appendQuestionOutcome(`Defined line ${b.dataset.qDefine}: ${input.value.trim()}`);
       App.page.addNoteFlag({ target: b.dataset.qDefine, definition: input.value.trim(), category: input.dataset.category || "Miscellaneous" });
       App.state.suppressRender = true; App.page.runAudit(); App.page.draftGrievance(); App.state.suppressRender = false;
       App.maybeReveal();
@@ -1206,6 +1235,7 @@ ${App.state.claimMailsText}`);
     host.querySelectorAll("[data-q-flag]").forEach((b) => b.onclick = () => {
       if (b.disabled) return;
       b.disabled = true; b.textContent = "Flagged ✓"; b.setAttribute("aria-pressed", "true");
+      App.appendQuestionOutcome(`Line ${b.dataset.qFlag}: not mine — flagged for the hospital.`);
       App.page.addNoteFlag({ target: `line-${b.dataset.qFlag}`, flag: true }); App.maybeReveal();
     });
     const emailBtn = host.querySelector("[data-q-email]");
@@ -1344,9 +1374,9 @@ ${App.state.claimMailsText}`);
       <section class="tab-panel" tabindex="0" data-panel="Findings" ${tabPanels[activeTab].includes("Findings") ? "" : "hidden"}>
         <div class="section-head"><h3>Question these</h3><span class="section-badge">${App.inr(a.questionable)}</span></div>
         ${a.findings.map((f, index) => `<details class="finding ${f.verdict.replace(" ", "-")}" id="finding-${f.id}">
-          <summary><span><strong>${App.termLinks(f.title)}</strong><small>Bill line ${f.lineIds.join(" & ")}</small></span><span class="finding-amount">${f.amount ? App.inr(f.amount) : "—"}<em class="pill">${f.verdict}</em></span></summary>
+          <summary><span><strong>${App.termLinks(f.title)}</strong><small>${f.lineIds.length ? `Bill line ${f.lineIds.join(" & ")}` : "Whole bill total"}</small></span><span class="finding-amount">${f.amount ? App.inr(f.amount) : "—"}<em class="pill">${f.verdict}</em></span></summary>
           <div class="finding-body"><p>${App.esc(f.why)}</p>
-          <button class="text-link" data-evidence="${f.lineIds.join(",")}">See line ${f.lineIds.join(" & ")} ›</button>
+          ${f.lineIds.length ? `<button class="text-link" data-evidence="${f.lineIds.join(",")}">See line ${f.lineIds.join(" & ")} ›</button>` : ""}
           ${App.noteFlag(`finding-${f.id}`)}</div>
         </details>`).join("") || "<p>No questionable charges found.</p>"}
 
@@ -1367,9 +1397,9 @@ ${App.state.claimMailsText}`);
         <div class="section-head"><h3>Bill</h3><span class="section-badge">${a.lines.length} lines</span></div>
         <p id="evidence-banner" class="evidence-banner" hidden></p>
         <ol class="bill-lines">${a.lines.map((l) => `<li id="bill-line-${l.id}" class="${l.unclear ? "unclear" : ""}">
-          <span class="line-main"><small>Line ${l.id} · ${App.esc(l.category)}</small><strong>${App.termLinks(l.label)}</strong>${a.findings.filter((f) => f.verdict === "questionable" && f.lineIds.includes(l.id)).map((f) => `<span class="evidence-badge">${App.esc(f.title)} · ${App.inr(f.amount)}</span>`).join("")}${l.userDefinition ? `<em>You defined: ${App.esc(l.userDefinition)}</em>` : ""}</span>
+          <span class="line-main"><small>Line ${l.id} · ${App.esc(l.category)}</small><strong>${App.termLinks(l.label)}</strong>${a.findings.filter((f) => f.verdict === "questionable" && f.kind !== "total-mismatch" && f.lineIds.includes(l.id)).map((f) => `<span class="evidence-badge">${App.esc(f.title)} · ${App.inr(f.amount)}</span>`).join("")}${App.state.flags[`line-${l.id}`] ? `<span class="evidence-badge">Flagged by you — not mine</span>` : ""}${l.userDefinition ? `<em>You defined: ${App.esc(l.userDefinition)}</em>` : ""}</span>
           <strong class="line-amount">${App.inr(l.amount)}</strong>
-          ${l.unclear ? `<div class="define"><p><strong>What is this?</strong> We won’t guess.</p>
+          ${l.unclear && !App.state.definitions[l.id] && !App.state.flags[`line-${l.id}`] ? `<div class="define"><p><strong>What is this?</strong> We won’t guess.</p>
             <div class="chip-row" aria-label="Quick definitions">
               ${[["Pharmacy item", "Pharmacy"], ["Doctor charge", "Doctor charges"], ["Lab test", "Lab & diagnostics"], ["Consumable", "Consumables"], ["Room / nursing", "Nursing"]].map(([label, category]) => `<button type="button" data-define-chip="${l.id}" data-category="${category}" data-label="${label}">${label}</button>`).join("")}
             </div>
@@ -1413,7 +1443,7 @@ ${App.state.claimMailsText}`);
         ${auditTrail.length ? `<ul class="audit-trail">${auditTrail.map((item) => `<li><strong>${App.esc(item.kind)}</strong><span>${App.esc(item.target)}</span><p>${App.esc(item.text)}</p></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`}</details>
         <h3 class="fold-h">Grievance</h3>
         <div class="grievance-summary">
-          ${a.findings.filter((f) => f.verdict === "questionable").map((f) => `<div class="summary-row"><span>${App.esc(f.title)}<small>Bill line ${f.lineIds.join(" & ")}</small></span><strong>${App.inr(f.amount)}</strong></div>`).join("") || "<p>No questionable charges — no grievance needed.</p>"}
+          ${a.findings.filter((f) => f.verdict === "questionable").map((f) => `<div class="summary-row"><span>${App.esc(f.title)}<small>${f.lineIds.length ? `Bill line ${f.lineIds.join(" & ")}` : "Whole bill total"}</small></span><strong>${App.inr(f.amount)}</strong></div>`).join("") || "<p>No questionable charges — no grievance needed.</p>"}
           <div class="summary-row total"><span>Total questioned</span><strong>${App.inr(a.questionable)}</strong></div>
           <p class="muted">Nothing sends without your approval.</p>
           <button type="button" class="cta" data-review-letter>Review before sending</button>
@@ -1444,6 +1474,7 @@ ${App.state.claimMailsText}`);
 
       <section class="verdict-chat" aria-label="Chat with your team">
         <ol id="team-chat-feed" class="agent-room-feed team-chat-feed verdict-chat-feed" aria-live="polite" aria-label="Team chat">
+          ${App.state.teamTranscript || ""}
           <li class="chat-msg from-front"><div class="chat-main"><p class="chat-meta"><strong>Manager</strong></p><div class="chat-bubble"><p>I have the full verdict. Ask me, or tag any desk with @.</p></div></div></li>
         </ol>
         ${App.teamComposer()}
@@ -1592,7 +1623,7 @@ ${App.state.claimMailsText}`);
     const s = App.state;
     s.definitions = {}; s.notes = {}; s.flags = {}; s.dismissedQuestions = {};
     s.consentWaiting = false; s.consentReceipt = ""; s.policyDeclined = false;
-    s.gateSeen = {}; s.gateTotal = 0; s.fallbackChosen = false; s.verdictReady = false; s.verdictShown = false;
+    s.gateSeen = {}; s.gateTotal = 0; s.fallbackChosen = false; s.verdictReady = false; s.verdictShown = false; s.teamTranscript = "";
     s.agentOutcome = ""; s.deskStates = null; s.hospitalEmailOverride = "";
     s.grievance = ""; s.sentLog = []; s.consentLog = []; s.activeTab = "Review action";
   }
@@ -1745,6 +1776,14 @@ ${App.state.claimMailsText}`);
     App.initTeamIntro();
     App.initManagerChips();
     App.initManagerTagging();
+    document.querySelector("#landing-chat")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const landing = document.querySelector("#landing-chat-input");
+      const text = landing?.value.trim(); if (!text) return;
+      const input = document.querySelector("#ns-input");
+      const send = document.querySelector("#ns-send");
+      if (input && send) { input.value = text; landing.value = ""; document.body.classList.remove("assistant-hidden"); send.click(); }
+    });
     App.initManagerState();
     App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));

@@ -250,7 +250,7 @@ export function computeAudit(bill, policy = {}, definitions = {}) {
   }
   if (bill.statedTotal !== null && Math.abs(bill.statedTotal - computedTotal) > 1) {
     add("total-mismatch", "Bill total does not match the lines", Math.abs(computedTotal - bill.statedTotal),
-      lines.map((l) => l.id),
+      [], // whole-bill finding: never tag every line
       `Lines add up to ₹${computedTotal.toLocaleString("en-IN")} but the bill states ₹${bill.statedTotal.toLocaleString("en-IN")}. Ask for a corrected bill.`);
   }
   const discount = lines.filter((l) => l.amount < 0).reduce((s, l) => s + l.amount, 0);

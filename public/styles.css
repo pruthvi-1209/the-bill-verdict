@@ -1453,3 +1453,5 @@ body.verdict-revealed .tab-panel[hidden]{display:none!important}
    chat is .verdict-chat below tabs under every tab. */
 body.verdict-revealed:not(.show-assistant-settings) .assistant{display:none!important;position:static!important;inset:auto!important;transform:none!important}
 body.verdict-revealed .verdict-chat{display:block!important;position:static!important}
+
+.landing-chat{display:flex;gap:8px;max-width:640px;margin:18px auto 0}.landing-chat input{flex:1;border:1px solid #d2d2d7;border-radius:999px;padding:13px 18px;font:inherit;background:#fff}.landing-chat button{background:#0071e3;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;cursor:pointer}body.agent-room-on .landing-chat,body.verdict-revealed .landing-chat{display:none}

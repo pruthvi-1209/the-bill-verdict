@@ -15,9 +15,9 @@ body.booting .boot-loader{position:fixed;inset:0;display:grid;place-items:center
 .boot-loader strong{font-size:17px;letter-spacing:-.01em}
 .boot-loader span{display:block;margin-top:8px;color:#86868b;font-size:13px;text-align:center}
 </style>
-<link rel="stylesheet" href="./styles.css?v=20261226x">
-<script type="module" src="./app.js?v=20261226x"></script>
-<script type="module" src="./site.js?v=20261226x"></script>
+<link rel="stylesheet" href="./styles.css?v=20261226y">
+<script type="module" src="./app.js?v=20261226y"></script>
+<script type="module" src="./site.js?v=20261226y"></script>
 </head>
 <body data-view="check" class="assistant-hidden booting">
 <div class="boot-loader" role="status" aria-label="Loading The Bill Verdict"><div><strong>The Bill Verdict</strong><span>Loading your team…</span></div></div>
@@ -120,6 +120,10 @@ body.booting .boot-loader{position:fixed;inset:0;display:grid;place-items:center
         </div>
         </div>
       </article>
+      <form id="landing-chat" class="landing-chat" aria-label="Ask Manager">
+        <input id="landing-chat-input" data-agent-check="input" autocomplete="off" placeholder="Ask Manager about your hospital bill…">
+        <button type="submit" data-agent-check="send">Send</button>
+      </form>
           </div>
     <template id="premium-verdict-template"><section class="verdict-shell"><p class="hero-kicker">Do not pay yet</p><div class="tabs"><button>Review action</button><button>See bill</button><button>Insurance</button></div><section class="verdict-chat">Manager — ask me, or tag any desk with @.</section></section></template>
     <div id="result" aria-live="polite"></div>
