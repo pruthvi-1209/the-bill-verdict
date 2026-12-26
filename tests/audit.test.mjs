@@ -766,8 +766,8 @@ test("live defects: peer name, terminal desks, verdict guard, Gemini primary, av
   const network = JSON.parse(readFileSync(new URL("../public/bill_verdict.network.json", import.meta.url), "utf8"));
   assert.equal(network.llm_config.model_name, "gemini-3.1-flash-lite");
   const proxy = readFileSync(new URL("../functions/api/llm/chat/completions.js", import.meta.url), "utf8");
-  assert.match(proxy, /AbortSignal\.timeout\(15000\)/);
-  assert.match(proxy, /AbortSignal\.timeout\(12000\)/);
+  assert.match(proxy, /PROXY_DEADLINE_MS = 22000/);
+  assert.match(proxy, /geminiTried \? 1 : 3/);
   assert.match(proxy, /X-BillVerdict-Provider": "openrouter-free"/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /settleDeskStates\(desks, outcome\.status\)/);
@@ -776,4 +776,41 @@ test("live defects: peer name, terminal desks, verdict guard, Gemini primary, av
   assert.match(css, /\.team-members li\{overflow:hidden\}/);
   assert.match(css, /\.work-avatar\{overflow:hidden/);
   assert.match(css, /\.manager-head-avatar\{width:38px;height:48px/);
+});
+
+test("Policy peer timeout: bounded fallback, main Gemini proxy, retry-only, no stale card", async () => {
+  const peer = JSON.parse(readFileSync(new URL("../peer-policy/public/agent-manifest.json", import.meta.url), "utf8"));
+  assert.equal(peer.llm_router.base_url, "https://the-bill-verdict.pages.dev/api/llm"); // same Gemini proxy, no second secret
+  assert.equal(peer.llm_router.publisher_funded, true);
+  const peerNet = JSON.parse(readFileSync(new URL("../peer-policy/public/policy_desk.network.json", import.meta.url), "utf8"));
+  assert.equal(peerNet.llm_config.model_name, "gemini-3.1-flash-lite");
+  assert.equal(peerNet.cruse, undefined); // no render_cruse tool loop on the peer
+  assert.deepEqual(peerNet.tools[0].tools, ["website_get_policy_rules"]);
+  const { onRequestPost, onRequestOptions } = await import("../functions/api/llm/chat/completions.js");
+  const pre = onRequestOptions({ request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions",
+    { method: "OPTIONS", headers: { Origin: "https://the-bill-verdict-policy.pages.dev" } }) });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("Access-Control-Allow-Origin"), "https://the-bill-verdict-policy.pages.dev");
+  // Gemini 429 must not burn a second Gemini model or repeat providers:
+  // exactly Gemini -> one OpenRouter attempt -> honest error.
+  const originalFetch = globalThis.fetch; const seen = [];
+  globalThis.fetch = async (url) => { seen.push(String(url));
+    return new Response('{"error":"rate limited"}', { status: 429 }); };
+  try {
+    const res = await onRequestPost({
+      request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+        method: "POST", headers: { Origin: "https://the-bill-verdict-policy.pages.dev" },
+        body: JSON.stringify({ model: "gemini-3.1-flash-lite", messages: [{ role: "user", content: "policy?" }] }) }),
+      env: { OPENROUTER_API_KEY: "test-or", GEMINI_API_KEY: "test-gemini" } });
+    assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://the-bill-verdict-policy.pages.dev");
+    assert.equal(seen.length, 2); // one Gemini + one OpenRouter, nothing repeated
+    assert.match(seen[0], /generativelanguage/); assert.match(seen[1], /openrouter/);
+  } finally { globalThis.fetch = originalFetch; }
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /only: failed/); // retry reruns failed desks only
+  assert.match(app, /only \? 120000 : 30000/); // retry queues behind prior turn
+  assert.match(app, /App\.resetQuestionState\(\); \/\/ no stale grievance/);
+  assert.match(app, /agentTurnEnded && !App\.state\.agentRunning && App\.state\.deskStates/);
+  const deploy = readFileSync(new URL("../docs/deploy.md", import.meta.url), "utf8");
+  assert.match(deploy, /needs NO `GEMINI_API_KEY` secret/);
 });

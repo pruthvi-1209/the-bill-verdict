@@ -237,7 +237,15 @@ ${App.state.claimMailsText}`);
     const out = document.querySelector("#result");
     if (!out) return { status: "unavailable" };
     const run = ++App.state.workRun;
+    const only = context.only?.length ? context.only : null;
     const desks = initialDeskState();
+    if (only && App.state.deskStates) {
+      // Retry failed desks only: desks that already reported keep their
+      // state/result and are never rerun.
+      for (const key of Object.keys(desks)) {
+        if (!only.includes(key) && App.state.deskStates[key]) desks[key] = { ...App.state.deskStates[key] };
+      }
+    }
     App.state.agentRunning = true;
     App.state.agentTurnEnded = false;
     App.state.fallbackChosen = false;
@@ -290,7 +298,7 @@ ${App.state.claimMailsText}`);
     const roomStatus = document.querySelector("#agent-room-status");
     const roomElapsed = document.querySelector("#agent-room-elapsed");
     if (room) room.hidden = false;
-    if (roomFeed) roomFeed.innerHTML = "";
+    if (roomFeed && !only) roomFeed.innerHTML = ""; // retry keeps the audit-trail chat
     if (roomStatus) roomStatus.textContent = "Your team is on it — every message is a live step.";
     App.resetTeamRoom();
     const frontLine = out.querySelector("#work-front");
@@ -414,6 +422,7 @@ ${App.state.claimMailsText}`);
       }
     };
     if (desks.policy.state === "declined") paintDesk("policy");
+    if (only) for (const key of Object.keys(desks)) if (!only.includes(key)) paintDesk(key);
     syncTeam();
     const handleEvent = (event) => {
       if (/free-models-per-day|daily quota|quota used up/i.test(`${event.error || ""} ${event.resultPreview || ""}`)) App.state.quotaExhausted = true;
@@ -475,9 +484,9 @@ ${App.state.claimMailsText}`);
         addFeed({ who: "Manager", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
       } else {
         // Queue behind a chat turn the visitor already started.
-        const queueDeadline = Date.now() + 30000;
+        const queueDeadline = Date.now() + (only ? 120000 : 30000); // retry waits out the prior turn
         while (engine.isBusy?.() && !skipped && Date.now() < queueDeadline) {
-          if (frontLine) frontLine.textContent = "Waiting for the current Ask turn to finish…";
+          if (frontLine) frontLine.textContent = only ? "Waiting for the previous team turn to settle, then retrying only the failed desk…" : "Waiting for the current Ask turn to finish…";
           await Promise.race([new Promise((r) => setTimeout(r, 500)), skipPromise]);
         }
         if (skipped) {
@@ -504,12 +513,12 @@ ${App.state.claimMailsText}`);
             return result;
           };
           const turn = (async () => {
-            try { await runTurn(null); } catch (error) {
+            try { await runTurn(only); } catch (error) {
               if (/free-models-per-day|daily quota|quota used up/i.test(String(error?.message || error))) App.state.quotaExhausted = true;
               if (App.state.quotaExhausted || !missingDesks(desks).length) throw error;
               addFeed({ who: "Manager", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
-            const missing = missingDesks(desks);
+            const missing = missingDesks(desks).filter((k) => !only || only.includes(k));
             if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started < 30000) { // daily quota: retrying only burns calls
               addFeed({ who: "Manager", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
@@ -730,7 +739,7 @@ ${App.state.claimMailsText}`);
         why: noPolicy ? "Policy terms sharpen payout maths beyond sample terms." : "Paid claim mails validate remaining cover.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-sharpen>Add claim mails / policy</button>
           <button type="button" data-q-dismiss="sharpen">Not now</button></div>` });
-      if (!App.state.gateActive && a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", asker: "rights", title: "Approve the grievance letter?",
+      if (!App.state.gateActive && App.state.agentTurnEnded && !App.state.agentRunning && App.state.deskStates && a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", asker: "rights", title: "Approve the grievance letter?",
         why: App.state.deskStates?.rights?.state === "done" ? "Rights Desk prepared it. Nothing sends without your exact approval in the Action tab." : "Rights Desk did not report, so the code draft is ready instead. Nothing sends without your exact approval in the Action tab.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
           <button type="button" data-q-dismiss="approval">Not now</button></div>` });
@@ -824,9 +833,15 @@ ${App.state.claimMailsText}`);
     };
     const retry = host.querySelector("[data-q-retry]");
     if (retry) retry.onclick = async () => {
-      if (!App.state.audit || (App.state.agentRunning && !App.state.agentTurnEnded)) return;
+      if (!App.state.audit) return;
+      const failed = DESKS.map((d) => d.key).filter((k) => ["failed", "waiting"].includes(App.state.deskStates?.[k]?.state));
+      if (!failed.length) return;
       App.state.dismissedQuestions.retry = true;
-      await App.runRealAgents(App.state.audit, App.state.lastAgentContext || {});
+      retry.disabled = true;
+      // Only the failed desks rerun (e.g. Policy Desk); done desks keep
+      // their reports. If the prior turn is still settling, runRealAgents
+      // queues behind it instead of failing assistant-busy.
+      await App.runRealAgents(App.state.audit, { ...(App.state.lastAgentContext || {}), only: failed });
       App.maybeReveal();
     };
   }
@@ -1150,6 +1165,8 @@ ${App.state.claimMailsText}`);
     const send = document.querySelector("#ns-send"); if (send) send.disabled = false;
     const fresh = document.querySelector("#ns-newchat");
     if (fresh) { fresh.disabled = false; fresh.click(); } // clears chat + consent receipts
+    const needsYou = document.querySelector("#needs-you");
+    if (needsYou) needsYou.innerHTML = ""; // no stale grievance card after New bill
     App.renderNeedsYou();
   }
 
@@ -1303,6 +1320,9 @@ ${App.state.claimMailsText}`);
       App.setView("check");
     });
     document.querySelector("#sample-btn").onclick = async () => {
+      App.resetQuestionState(); // no stale grievance/approval card on a fresh sample
+      App.state.gateActive = true;
+      App.renderNeedsYou();
       setBillStatus("Fetching sample bill + claim mails…");
       const [billText, claimText] = await Promise.all([
         fetch("./sample-realistic-bill.txt").then((r) => r.text()),

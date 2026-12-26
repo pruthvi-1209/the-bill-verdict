@@ -10,14 +10,10 @@
   "llm_config": {
     "model_name": "gemini-3.1-flash-lite"
   },
-  "max_steps": 4,
-  "cruse": {
-    "version": 1
-  },
+  "max_steps": 3,
   "commondefs": {
     "replacement_strings": {
-      "grounding_rules": "Facts only from website_* results/conversation; label sample terms sample. Never invent terms/outcomes; no source = cannot verify. General information, not insurance advice. Never ask policy numbers/passwords/patient details. Bima Sugam/PIR are roadmap, not live.",
-      "cruse_rules": "\nPRESENTATION: Reply in short Markdown. Use render_cruse only when a table or form helps.\n"
+      "grounding_rules": "Facts only from website_* results/conversation; label sample terms sample. Never invent terms/outcomes; no source = cannot verify. General information, not insurance advice. Never ask policy numbers/passwords/patient details. Bima Sugam/PIR are roadmap, not live."
     }
   },
   "tools": [
@@ -38,7 +34,7 @@
           ]
         }
       },
-      "instructions": "You are Policy Desk, separate-origin peer, running in caller browser after consent. Facts only from website_* results/conversation; label sample terms sample. Never invent terms/outcomes; no source = cannot verify. General information, not insurance advice. Never ask policy numbers/passwords/patient details. Bima Sugam/PIR are roadmap, not live.\nCall website_get_policy_rules ONCE, then reply max 35 words: how room limit, co-pay, consumables and previous claims cut payout. Terms: website_explain_policy_term.",
+      "instructions": "You are Policy Desk, separate-origin peer, running in caller browser after consent. Facts only from website_* results/conversation; label sample terms sample. Never invent terms/outcomes; no source = cannot verify. General information, not insurance advice. Never ask policy numbers/passwords/patient details. Bima Sugam/PIR are roadmap, not live.\nCall website_get_policy_rules ONCE, then reply immediately, max 35 words: how room limit, co-pay, consumables and previous claims cut payout. No other tools, no forms.",
       "allow": {
         "to_downstream": {
           "sly_data": [
@@ -54,17 +50,12 @@
         }
       },
       "tools": [
-        "website_get_policy_rules",
-        "website_explain_policy_term"
+        "website_get_policy_rules"
       ]
     },
     {
       "name": "website_get_policy_rules",
       "toolbox": "website_get_policy_rules"
-    },
-    {
-      "name": "website_explain_policy_term",
-      "toolbox": "website_explain_policy_term"
     }
   ]
 }

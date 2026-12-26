@@ -32,3 +32,5 @@ static files only (no /api/llm proxy there, so BYOK-only default). Cloudflare Pa
 
 
 Inference: Gemini free Flash-Lite is primary (network model_name); OpenRouter free is fallback. The Pages Function tries Gemini free Flash-Lite (`gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`) via the OpenAI-compatible endpoint using the server secret `GEMINI_API_KEY` only, then Cloudflare Workers AI if the `AI` binding is present. Do not link a billing account to the Gemini project — free tier only, so quota errors instead of charges. Privacy: Google may use free-tier prompts/outputs to improve its products; the site sends audit summaries and tool results, not the raw bill file.
+
+Policy Desk peer inference: the peer manifest routes through the main site's publisher proxy (`https://the-bill-verdict.pages.dev/api/llm`, Gemini primary), and the caller runtime also runs peers on the caller's router — so the peer Pages project needs NO `GEMINI_API_KEY` secret of its own. Do not add a second key. The proxy allows CORS only from the main and peer origins and bounds every model call to one 22s deadline so the consent-delayed Policy Desk cannot time out in a fallback chain.
