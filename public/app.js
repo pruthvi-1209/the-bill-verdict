@@ -809,6 +809,8 @@ ${App.state.claimMailsText}`);
 
   static initManagerChips() {
     document.querySelectorAll("[data-manager-q]").forEach((chip) => {
+      if (chip.dataset.managerBound) return; // one answer per click, never duplicate bubbles
+      chip.dataset.managerBound = "1";
       chip.addEventListener("click", () => {
         const input = document.querySelector("#ns-input");
         if (input) { input.disabled = false; input.placeholder = "Ask Manager…"; }
@@ -1405,6 +1407,8 @@ ${App.state.claimMailsText}`);
   }
 
   static init() {
+    if (App._initialized) return;
+    App._initialized = true;
     App.hydrateBotAvatars();
     requestAnimationFrame(() => document.body.classList.remove("booting")); // no old-layout flash
     App.initTeamIntro();

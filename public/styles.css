@@ -982,3 +982,61 @@ body.assistant-hidden:not(.agent-room-on) .team-stage{width:min(980px,100%)}
   .team-intro[data-mode=network] .node-front .team-avatar{width:92px;height:118px}
   .team-intro[data-mode=network] .intro-name{font-size:11px;padding:4px 8px}
 }
+
+/* B Split intro (2026-12-26g): large bot left, explanation right,
+   small team rail along the bottom. Landing B Team Line unchanged. */
+.team-intro[data-mode=intro] .team-stage{width:min(980px,100%);margin:0 auto}
+.team-intro[data-mode=intro] .intro-member{
+  top:auto;bottom:2%;left:auto;z-index:6;transform:translateX(-50%);
+  background:transparent;border:0;box-shadow:none;padding:2px 4px}
+.team-intro[data-mode=intro] .intro-member:hover{transform:translateX(-50%)}
+.team-intro[data-mode=intro] .node-bill{left:10%}
+.team-intro[data-mode=intro] .node-policy{left:30%}
+.team-intro[data-mode=intro] .node-front{left:50%}
+.team-intro[data-mode=intro] .node-claim{left:70%}
+.team-intro[data-mode=intro] .node-rights{left:90%}
+.team-intro[data-mode=intro] .intro-member .team-avatar,
+.team-intro[data-mode=intro] .node-front .team-avatar{width:48px;height:61px}
+.team-intro[data-mode=intro] .intro-member[aria-pressed=true]{transform:translateX(-50%)}
+.team-intro[data-mode=intro] .intro-member[aria-pressed=true] .intro-name{
+  background:#1d1d1f;color:#fff;border-color:#1d1d1f}
+.team-intro[data-mode=intro] .intro-name{font-size:11.5px;padding:4px 9px;margin-top:3px;white-space:nowrap}
+.team-intro[data-mode=intro] .node-platform{display:none}
+.team-intro[data-mode=intro] .intro-panel{
+  left:4%;right:4%;top:44%;transform:translateY(-50%);pointer-events:none;
+  display:grid;grid-template-columns:minmax(190px,34%) 1fr;align-items:center;column-gap:34px}
+.team-intro[data-mode=intro] .intro-panel[hidden]{display:none}
+.intro-panel .intro-chat{display:contents}
+.intro-panel .intro-speaker-avatar{
+  justify-self:center;width:min(220px,24vw);height:min(280px,38vh);
+  background:transparent!important;box-shadow:none!important;border:0!important}
+.intro-panel .intro-bubble{
+  pointer-events:auto;background:transparent;border:0;box-shadow:none;
+  border-radius:0;padding:0;max-width:560px}
+.intro-panel .intro-meta{margin:0 0 10px}
+.intro-panel .intro-meta strong{font-size:34px;letter-spacing:-.03em}
+.intro-panel .intro-meta span{font-size:15px}
+.intro-panel #intro-text{font-size:21px;line-height:1.5;max-width:34ch}
+.intro-panel .intro-chips{
+  grid-column:2;pointer-events:auto;width:auto;margin:22px 0 0;padding:0;justify-content:flex-start}
+.intro-back{position:relative;z-index:7;white-space:nowrap;width:max-content}
+@media(max-height:800px){
+  .intro-panel .intro-speaker-avatar{width:180px;height:min(230px,34vh)}
+  .intro-panel .intro-meta strong{font-size:30px}
+  .intro-panel #intro-text{font-size:19px}
+  .team-intro[data-mode=intro] .intro-member .team-avatar,
+  .team-intro[data-mode=intro] .node-front .team-avatar{width:42px;height:54px}
+}
+@media(max-width:820px){
+  .team-intro[data-mode=intro] .intro-panel{
+    left:4%;right:4%;top:42%;grid-template-columns:1fr;row-gap:8px;text-align:center}
+  .intro-panel .intro-speaker-avatar{width:128px;height:163px}
+  .intro-panel .intro-bubble{justify-self:center;text-align:center}
+  .intro-panel .intro-meta{justify-content:center}
+  .intro-panel .intro-meta strong{font-size:26px}
+  .intro-panel #intro-text{font-size:16.5px;margin:0 auto}
+  .intro-panel .intro-chips{grid-column:1;justify-content:center;margin-top:12px}
+  .team-intro[data-mode=intro] .intro-member .team-avatar,
+  .team-intro[data-mode=intro] .node-front .team-avatar{width:38px;height:49px}
+  .team-intro[data-mode=intro] .intro-name{font-size:10px;padding:3px 6px}
+}

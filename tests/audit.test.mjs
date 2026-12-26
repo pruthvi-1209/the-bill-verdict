@@ -513,12 +513,12 @@ test("landing is an interactive team intro, no sample numbers", async () => {
     assert.ok(!html.includes(amount), amount);
   }
   const { TEAM_INTRO } = await import("../public/agent-orchestration.js");
-  assert.match(TEAM_INTRO.bill.intro, /every charge line/);
-  assert.match(TEAM_INTRO.bill.catch, /Duplicates, unclear entries/);
-  assert.match(TEAM_INTRO.policy.intro, /separate site.*your OK/);
-  assert.match(TEAM_INTRO.claim.need, /only final paid claims count/);
-  assert.match(TEAM_INTRO.rights.need, /Nothing is ever sent without it/);
-  assert.match(TEAM_INTRO.front.output, /One verdict/);
+  assert.match(TEAM_INTRO.bill.intro, /every room, ICU, doctor/);
+  assert.match(TEAM_INTRO.bill.catch, /same pharmacy batch billed twice/);
+  assert.match(TEAM_INTRO.policy.need, /separate site/);
+  assert.match(TEAM_INTRO.claim.need, /Only final paid amounts count/);
+  assert.match(TEAM_INTRO.rights.need, /nothing sends without your approval/);
+  assert.match(TEAM_INTRO.front.output, /one answer/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /initTeamIntro\(\)/);
   assert.match(app, /aria-pressed/);
@@ -571,8 +571,7 @@ test("agents use role labels only and bot avatars everywhere", async () => {
   assert.equal(AVATAR_ASSETS.front, "assets/avatars/maya.svg"); // B pastel tools: headset+star clipboard Manager
   assert.equal(AVATAR_ASSETS.claim, "assets/avatars/clara.svg"); // B pastel tools: pink rupee coin+calculator Claim Desk
   assert.equal(teamMember("policy").label, "Policy Desk");
-  assert.equal(TEAM_INTRO.front.intro,
-    "I'm your Manager. I assign the team, collect your answers, and give one verdict.");
+  assert.match(TEAM_INTRO.front.intro, /assign Bill, Policy, Claim and Rights Desks/);
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   for (const name of ["Manager", "Bill Desk", "Policy Desk", "Claim Desk", "Rights Desk"]) assert.ok(html.includes(name), name);
   assert.doesNotMatch(html, /\b(Maya|Bina|Pia|Clara|Rhea)\b/); // role labels only, no personal names
@@ -934,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226f/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226f/);
+  assert.match(html, /styles\.css\?v=20261226g/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226g/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -968,9 +967,30 @@ test("transparent bots, no idle swing, clean intro rail, retry keeps chat", () =
   assert.match(css, /\.team-avatar,\.work-avatar,\.manager-head-avatar[^{]*\{[^}]*background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important/);
   assert.match(css, /\[data-bot-state=listening\] \.bot-face[^{]*\{animation:none!important\}/);
   assert.match(css, /\[data-bot-state=done\] \.bot-face\{animation:bot-done-pop/); // meaningful pop kept
-  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{left:58px;z-index:5/);
-  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-panel\{left:132px;right:2%;pointer-events:none\}/);
+  assert.match(css, /B Split intro/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-panel\{[^}]*grid-template-columns:minmax\(190px,34%\) 1fr/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.node-front\{left:50%\}/); // bottom team rail
+  assert.match(css, /\.intro-panel \.intro-bubble\{[^}]*background:transparent;border:0;box-shadow:none/);
   assert.match(css, /\.intro-back\{white-space:nowrap;flex:0 0 auto;width:max-content\}/);
   assert.match(app, /previousFeed/);
   assert.match(app, /Retrying \$\{only\.map/);
+});
+
+
+test("B Split intro and single Manager chip answer", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(site, /from "\.\/app\.js\?v=20261226g"/); // same module instance as index
+  assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
+  assert.match(app, /if \(App\._initialized\) return/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
+  assert.match(css, /@media\(max-width:820px\)\{[\s\S]*\.team-intro\[data-mode=intro\] \.intro-panel\{[^}]*grid-template-columns:1fr/);
+});
+
+
+test("intro messages are detailed and specific", () => {
+  const orch = readFileSync(new URL("../public/agent-orchestration.js", import.meta.url), "utf8");
+  for (const phrase of ["same pharmacy batch billed twice","room rent above your daily limit","duplicate settlement mails","IRDAI Bima Bharosa","required answers are clear"]) assert.match(orch, new RegExp(phrase));
+  assert.doesNotMatch(orch, /simple card on the right/);
 });
