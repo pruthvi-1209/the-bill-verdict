@@ -533,6 +533,16 @@ test("landing is an interactive team intro, no sample numbers", async () => {
     assert.ok(html.includes(link), link);
   }
   assert.ok(!html.includes("Farah"), "no stale Farah");
+  // Intro mode: no panel below in network view; tap -> side rail + large
+  // selected bot introducing itself, Back/Escape returns, rail switches.
+  assert.match(html, /id="team-intro" data-mode="network"/);
+  assert.match(html, /id="intro-panel" hidden/);
+  assert.match(html, /id="intro-back"[^>]*hidden>‹ Back to team/);
+  assert.match(app, /root\.dataset\.mode = "intro"/);
+  assert.match(app, /root\.dataset\.mode = "network"/);
+  assert.match(app, /e\.key === "Escape"/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{left:7\.5%/);
+  assert.match(css, /\.intro-panel \.intro-speaker-avatar\{width:min\(190px/);
   assert.match(css, /\.team-stage\{position:relative/);
   assert.match(css, /\.node-front\{left:50%;top:47%/);
   assert.match(css, /data-selected=bill\] \.link-bill/);

@@ -1135,20 +1135,29 @@ ${App.state.claimMailsText}`);
     App.renderNeedsYou();
   }
 
-  // Landing team intro: tap a member, they explain their job in a chat
-  // bubble. Static role copy only — no agent runs until a bill is uploaded.
+  // Landing team intro: network first; tap a bot and the whole team moves
+  // to a side rail while the selected bot introduces itself large.
+  // Static role copy only — no agent runs until a bill is uploaded.
   static initTeamIntro() {
     const members = [...document.querySelectorAll("[data-intro]")];
     const chips = [...document.querySelectorAll("[data-intro-q]")];
-    if (!members.length) return;
+    const root = document.querySelector("#team-intro");
+    const panel = document.querySelector("#intro-panel");
+    const back = document.querySelector("#intro-back");
+    if (!members.length || !root) return;
     let current = "front";
     const speak = (key, topic = "intro") => {
       current = key;
+      root.dataset.mode = "intro";
+      if (panel) panel.hidden = false;
+      if (back) back.hidden = false;
+      const hint = document.querySelector("#intro-hint");
+      if (hint) hint.textContent = "Switch member";
       const member = TEAM.find((m) => m.key === key) || TEAM[0];
       members.forEach((b) => {
         b.setAttribute("aria-pressed", String(b.dataset.intro === key));
         const av = b.querySelector(".team-avatar");
-        if (av) av.dataset.botState = "listening"; // selected = attentive listening
+        if (av) av.dataset.botState = "listening";
       });
       const stage = document.querySelector("#team-stage");
       if (stage) stage.dataset.selected = key;
@@ -1157,9 +1166,11 @@ ${App.state.claimMailsText}`);
       if (avatar) {
         avatar.dataset.key = key; avatar.innerHTML = botAvatar(key);
         avatar.setAttribute("aria-label", `${member.person}, ${member.desk} bot avatar`);
-        avatar.dataset.botState = "talking"; // bubble text just appeared
+        avatar.dataset.botState = "talking";
+        avatar.classList.remove("intro-hero-pop"); void avatar.offsetWidth;
+        avatar.classList.add("intro-hero-pop");
         clearTimeout(App._introTalkTimer);
-        App._introTalkTimer = setTimeout(() => { avatar.dataset.botState = "listening"; }, 2600);
+        App._introTalkTimer = setTimeout(() => { avatar.dataset.botState = "listening"; }, 3200);
       }
       const speaker = document.querySelector("#intro-speaker");
       if (speaker) speaker.textContent = member.name;
@@ -1168,15 +1179,27 @@ ${App.state.claimMailsText}`);
       const text = document.querySelector("#intro-text");
       if (text) {
         text.textContent = TEAM_INTRO[key][topic];
-        text.classList.remove("intro-pop");
-        void text.offsetWidth; // restart the subtle entrance
+        text.classList.remove("intro-pop"); void text.offsetWidth;
         text.classList.add("intro-pop");
       }
     };
+    const exitIntro = () => {
+      root.dataset.mode = "network";
+      if (panel) panel.hidden = true;
+      if (back) back.hidden = true;
+      const hint = document.querySelector("#intro-hint");
+      if (hint) hint.textContent = "Tap a member";
+      members.forEach((b) => b.setAttribute("aria-pressed", "false"));
+      clearTimeout(App._introTalkTimer);
+    };
     members.forEach((b) => b.addEventListener("click", () => speak(b.dataset.intro)));
     chips.forEach((c) => c.addEventListener("click", () => speak(current, c.dataset.introQ)));
-    App.resetTeamIntro = () => speak("front");
-    speak("front");
+    back?.addEventListener("click", exitIntro);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && root.dataset.mode === "intro") exitIntro();
+    });
+    App.resetTeamIntro = exitIntro;
+    exitIntro();
   }
 
   static hydrateBotAvatars() {

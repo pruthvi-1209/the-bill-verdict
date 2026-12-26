@@ -85,8 +85,8 @@
 
   <section class="workspace" data-mobile-view="verdict" aria-label="Verdict">
     <div class="empty-state" id="empty-state">
-      <article class="team-intro" aria-label="Meet your bill team">
-        <div class="card-top"><span>Meet your bill team</span><span class="sample-pill">Tap a member</span></div>
+      <article class="team-intro" id="team-intro" data-mode="network" aria-label="Meet your bill team">
+        <div class="card-top"><span class="intro-heading"><button type="button" id="intro-back" class="intro-back" hidden>‹ Back to team</button><span id="intro-title">Meet your bill team</span></span><span class="sample-pill" id="intro-hint">Tap a member</span></div>
         <div class="team-stage" id="team-stage" data-selected="front" role="group" aria-label="Team members">
           <svg class="stage-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
             <path class="stage-link link-bill" d="M50 47 L13 23"/>
@@ -98,23 +98,25 @@
             <circle class="stage-pulse pulse-claim" r="1.1"><animateMotion dur="3.5s" begin="-2s" repeatCount="indefinite" path="M50 47 L13 74"/></circle>
             <circle class="stage-pulse pulse-rights" r="1.1"><animateMotion dur="4.1s" begin="-0.5s" repeatCount="indefinite" path="M50 47 L87 74"/></circle>
           </svg>
-          <button type="button" class="intro-member node-front" data-intro="front" aria-pressed="true" aria-label="Maya, Manager"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="front" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="front" src="assets/avatars/maya.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Maya</span><span class="intro-role">Manager</span></button>
+          <button type="button" class="intro-member node-front" data-intro="front" aria-pressed="false" aria-label="Maya, Manager"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="front" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="front" src="assets/avatars/maya.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Maya</span><span class="intro-role">Manager</span></button>
           <button type="button" class="intro-member node-bill" data-intro="bill" aria-pressed="false" aria-label="Bina, Bill Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="bill" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="bill" src="assets/avatars/bina.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Bina</span><span class="intro-role">Bill Desk</span></button>
           <button type="button" class="intro-member node-policy" data-intro="policy" aria-pressed="false" aria-label="Pia, Policy Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="policy" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="policy" src="assets/avatars/pia.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Pia</span><span class="intro-role">Policy Desk</span></button>
           <button type="button" class="intro-member node-claim" data-intro="claim" aria-pressed="false" aria-label="Clara, Claim Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="claim" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="claim" src="assets/avatars/clara.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Clara</span><span class="intro-role">Claim Desk</span></button>
           <button type="button" class="intro-member node-rights" data-intro="rights" aria-pressed="false" aria-label="Rhea, Rights Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="rights" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="rights" src="assets/avatars/rhea.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Rhea</span><span class="intro-role">Rights Desk</span></button>
-        </div>
-        <div class="intro-chat" aria-live="polite">
+        <div class="intro-panel" id="intro-panel" hidden>
+          <div class="intro-chat" aria-live="polite">
           <span class="team-avatar intro-speaker-avatar" data-key="front" data-bot-state="listening" id="intro-avatar" role="img" aria-label="Maya, Manager (Front Desk) bot avatar"><img class="bot-avatar" data-bot="front" src="assets/avatars/maya.svg" alt="" loading="lazy" decoding="async"></span>
           <div class="intro-bubble">
             <p class="intro-meta"><strong id="intro-speaker">Maya · Manager (Front Desk)</strong><span id="intro-speaker-role">Manager</span></p>
             <p id="intro-text">I'm Maya, your manager. I assign the team, collect your answers, and give one verdict.</p>
           </div>
         </div>
-        <div class="intro-chips" role="group" aria-label="Ask this member">
+          <div class="intro-chips" role="group" aria-label="Ask this member">
           <button type="button" data-intro-q="catch" aria-pressed="false">What do you catch?</button>
           <button type="button" data-intro-q="need" aria-pressed="false">What do you need?</button>
           <button type="button" data-intro-q="output" aria-pressed="false">What do I get?</button>
+        </div>
+        </div>
         </div>
       </article>
       <p class="empty-caption">Introduction only — real work starts when you upload a bill. Your verdict appears here.</p>
