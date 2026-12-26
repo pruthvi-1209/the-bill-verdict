@@ -1164,3 +1164,12 @@ body.verdict-revealed .assistant{position:sticky;top:70px;height:calc(100dvh - 9
 .team-intro[data-mode=intro] .status-dot{display:none!important}
 .team-intro .bot-orbit::before,.team-intro .bot-orbit::after{display:none!important}
 button[data-q-flag]:disabled{opacity:.55;cursor:default}
+
+/* A Soft Blue bubbles (2026-12-26m): Manager assignment + user bubbles
+   soft blue, no black bubbles anywhere in team/Manager chat. */
+.from-front .chat-bubble{background:#eef4ff;color:#17365d}
+.from-front .chat-details summary{color:#17365d}
+.from-front .chat-details p{color:#17365d}
+.from-front .chat-details code{background:rgba(23,54,93,.10);color:#17365d}
+#agent-app .ns-msg.user{background:#eef4ff!important;color:#17365d!important}
+#agent-app{--ns-userbg:#eef4ff;--ns-usercolor:#17365d}
