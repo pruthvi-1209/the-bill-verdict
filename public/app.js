@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226x";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226x";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -777,7 +777,7 @@ ${App.state.claimMailsText}`);
 
   // Right rail question queue: cards only when a real decision/input is
   // needed. Answers write to the same App state/audit trail.
-  // Right rail: question queue before the verdict, Chat with Manager after.
+  // Premium C: chat lives below verdict; assistant panel never overlays.
   // Manager is the manager with the full verdict; Manager routes desks internally.
   static syncAssistantHead() {
     const revealed = !!App.state.audit && App.state.verdictShown;
@@ -789,7 +789,7 @@ ${App.state.claimMailsText}`);
       document.querySelector("#assistant-toggle")?.setAttribute("aria-expanded", String(mode !== "landing"));
     }
     const heading = document.querySelector("#assistant-heading");
-    if (heading) heading.textContent = revealed ? "Chat with Manager" : "Needs you";
+    if (heading) heading.textContent = revealed ? "Manager" : "Needs you";
     const avatar = document.querySelector("#manager-head-avatar");
     if (avatar) avatar.hidden = !revealed;
     const subtitle = document.querySelector("#assistant-subtitle");
@@ -805,6 +805,7 @@ ${App.state.claimMailsText}`);
   static setVerdictRevealed(revealed) {
     if (typeof document === "undefined") return;
     document.body.classList.toggle("verdict-revealed", !!revealed);
+    if (revealed) document.body.classList.remove("show-assistant-settings");
     if (!revealed) document.body.classList.remove("documents-open");
     const topNew = document.querySelector("#top-new-bill-btn");
     if (topNew) topNew.hidden = !revealed;
@@ -1754,6 +1755,7 @@ ${App.state.claimMailsText}`);
     const assistantToggle = document.querySelector("#assistant-toggle");
     const syncAssistantToggle = () => assistantToggle?.setAttribute("aria-expanded", String(!document.body.classList.contains("assistant-hidden")));
     assistantToggle?.addEventListener("click", () => {
+      if (document.body.classList.contains("verdict-revealed")) { document.querySelector(".verdict-chat")?.scrollIntoView({block:"start"}); document.querySelector(".verdict-chat .team-composer input")?.focus(); return; }
       if (window.matchMedia("(max-width: 820px)").matches) App.setView("assistant");
       else { document.body.classList.toggle("assistant-hidden"); syncAssistantToggle(); }
     });

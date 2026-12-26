@@ -1448,3 +1448,8 @@ body.verdict-revealed .tab-panel[hidden]{display:none!important}
   body.verdict-revealed[data-view=verdict] .assistant{display:none!important}
   body.verdict-revealed.show-assistant-settings[data-view=verdict] .assistant{display:flex!important}
 }
+
+/* Force premium C (20261226x): assistant panel can never overlay verdict;
+   chat is .verdict-chat below tabs under every tab. */
+body.verdict-revealed:not(.show-assistant-settings) .assistant{display:none!important;position:static!important;inset:auto!important;transform:none!important}
+body.verdict-revealed .verdict-chat{display:block!important;position:static!important}

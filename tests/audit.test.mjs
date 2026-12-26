@@ -590,7 +590,7 @@ test("agents use role labels only and bot avatars everywhere", async () => {
   assert.doesNotMatch(css, /linear-gradient\(165deg,#0b1226/);
 });
 
-test("Ask is Chat with Manager; gate/landing visibility and feed dedupe", () => {
+test("Ask is Manager below verdict; gate/landing visibility and feed dedupe", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /id="manager-head-avatar"/);
   assert.match(html, /Manager · I have the full verdict/);
@@ -599,7 +599,7 @@ test("Ask is Chat with Manager; gate/landing visibility and feed dedupe", () => 
   assert.match(html, /What should I do next\?/);
   assert.doesNotMatch(html, /Ask anything/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.match(app, /Chat with Manager/);
+  assert.match(app, /heading\.textContent = revealed \? "Manager"/); assert.doesNotMatch(app, /"Chat with Manager"/);
   assert.match(app, /Ask Manager…/);
   assert.match(app, /seenFeed\.has\(sig\)/);
   assert.match(app, /Rights Desk did not report, so the code draft is ready/);
@@ -934,8 +934,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226w/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226w/);
+  assert.match(html, /styles\.css\?v=20261226x/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226x/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -982,7 +982,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226w"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226x"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1032,8 +1032,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226w"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226w/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226x"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226x/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1155,8 +1155,8 @@ test("sticky verdict bar above chat input stays while chatting", () => {
 
 test("premium C verdict: tabs, letter approval, chat under all tabs, fallback bar", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(app, /Do not pay yet/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8"); const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(app, /Do not pay yet/); assert.match(html, /premium-verdict-template[\s\S]*Do not pay yet[\s\S]*Review action[\s\S]*See bill[\s\S]*Insurance[\s\S]*verdict-chat/); assert.match(css, /verdict-revealed:not\(\.show-assistant-settings\) \.assistant\{display:none!important/);
   assert.match(app, /Question the hospital first/);
   assert.match(app, /\["Review action", "See bill", "Insurance"\]/);
   assert.match(app, /data-review-letter>Review before sending/);
