@@ -568,8 +568,8 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
     assert.ok(img.includes(`src="${AVATAR_ASSETS[m.key]}"`));
     assert.ok(existsSync(new URL(`../public/${AVATAR_ASSETS[m.key]}`, import.meta.url)), AVATAR_ASSETS[m.key]);
   }
-  assert.equal(AVATAR_ASSETS.front, "assets/avatars/maya.svg"); // A Standard headset Maya
-  assert.equal(AVATAR_ASSETS.claim, "assets/avatars/clara.svg"); // rupee-coin Clara
+  assert.equal(AVATAR_ASSETS.front, "assets/avatars/maya.svg"); // B pastel tools: headset+star clipboard Maya
+  assert.equal(AVATAR_ASSETS.claim, "assets/avatars/clara.svg"); // B pastel tools: pink rupee coin+calculator Clara
   assert.equal(teamMember("policy").person, "Pia");
   assert.equal(TEAM_INTRO.front.intro,
     "I'm Maya, your manager. I assign the team, collect your answers, and give one verdict.");
@@ -582,6 +582,7 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.bot-avatar\{[^}]*object-fit:cover/);
   assert.match(css, /\.intro-member \.bot-avatar\{object-fit:contain/);
+  assert.match(css, /\.work-avatar \.bot-avatar\{object-fit:contain/); // desk cards show full bot+tool
   assert.match(css, /\.team-intro\{[^}]*background:none;border:0/); // blended into page, no card/blue panel
   assert.match(css, /@keyframes bot-float/); // bots idle-animate
   assert.match(css, /@keyframes maya-breathe/);
