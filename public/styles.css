@@ -198,12 +198,15 @@ label[for],.tab-panel label{display:block;color:var(--muted);font-size:14px;marg
 #agent-app{--ns-font:-apple-system,system-ui,sans-serif;--ns-bg:#fff;--ns-fg:#1d1d1f;--ns-primary:#0071e3;--ns-accent:#0071e3;
   --ns-border:#d2d2d7;--ns-panelbg:#fff;--ns-msgbg:#f5f5f7;--ns-muted:#6e6e73;
   flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.assistant-panels{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:10px}
-#agent-app [data-ns-slot=chat]{min-height:0}
+.assistant-panels{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);gap:10px}
+#agent-app [data-ns-slot=header],#agent-app [data-ns-slot=agents]{display:none}
+#agent-app [data-ns-slot=chat]{min-height:0;overflow:hidden}
 #agent-app.ns-composed-app [data-ns-slot=chat]{height:100%}
-#agent-app .ns-chat{background:var(--ns-bg);height:100%}
-#agent-app [data-ns-slot=agents]{max-height:150px;overflow:auto}
-#agent-app [data-ns-slot=settings]{flex:0 0 auto;max-height:170px;overflow:auto}
+#agent-app .ns-chat{background:var(--ns-bg);height:100%;min-height:0}
+.assistant-settings{flex:0 0 auto;border-top:1px solid #f0f0f2;padding-top:8px;color:var(--muted);font-size:13px}
+.assistant-settings summary{cursor:pointer;list-style:none;text-align:center}
+.assistant-settings[open]{max-height:42%;overflow:auto}
+#agent-app [data-ns-slot=settings]{overflow:auto}
 #agent-app input[type=checkbox],#agent-app input[type=radio]{width:auto}
 #agent-app .ns-header{flex-wrap:wrap}
 #agent-app .ns-settings-body label{margin:4px 0;font-weight:400}

@@ -141,7 +141,7 @@ ${App.state.claimMailsText}`);
         ${tabs.map((t) => `<button role="tab" data-tab="${t}" aria-selected="${t === activeTab}">${t}</button>`).join("")}
       </div>
 
-      <section class="tab-panel" data-panel="Findings" ${activeTab === "Findings" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Findings" ${activeTab === "Findings" ? "" : "hidden"}>
         <div class="section-head"><h3>Question these</h3><span class="section-badge">${App.inr(a.questionable)}</span></div>
         ${a.findings.map((f, index) => `<details class="finding ${f.verdict.replace(" ", "-")}" id="finding-${f.id}">
           <summary><span><strong>${App.termLinks(f.title)}</strong><small>Bill line ${f.lineIds.join(" & ")}</small></span><span class="finding-amount">${f.amount ? App.inr(f.amount) : "—"}<em class="pill">${f.verdict}</em></span></summary>
@@ -163,7 +163,7 @@ ${App.state.claimMailsText}`);
         <div class="savings-grid">${a.savings.map((s) => `<article class="mini-card"><strong>₹</strong><p>${App.esc(s)}</p></article>`).join("")}</div></details>
       </section>
 
-      <section class="tab-panel" data-panel="Bill" ${activeTab === "Bill" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Bill" ${activeTab === "Bill" ? "" : "hidden"}>
         <div class="section-head"><h3>Bill</h3><span class="section-badge">${a.lines.length} lines</span></div>
         <p id="evidence-banner" class="evidence-banner" hidden></p>
         <ol class="bill-lines">${a.lines.map((l) => `<li id="bill-line-${l.id}" class="${l.unclear ? "unclear" : ""}">
@@ -179,7 +179,7 @@ ${App.state.claimMailsText}`);
         </li>`).join("")}</ol>
       </section>
 
-      <section class="tab-panel" data-panel="Insurance" ${activeTab === "Insurance" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Insurance" ${activeTab === "Insurance" ? "" : "hidden"}>
         <div class="section-head"><h3>Insurance</h3><span class="section-badge">${App.inr(a.insurance.expectedPayout)}</span></div>
         <div class="insurance-grid">
           <article class="mini-card"><span>Sum insured</span><strong>${App.inr(a.policy.sumInsured)}</strong></article>
@@ -196,7 +196,7 @@ ${App.state.claimMailsText}`);
         <p class="muted small">Policy Desk asks consent before contact.</p>
       </section>
 
-      <section class="tab-panel" data-panel="Claim" ${activeTab === "Claim" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Claim" ${activeTab === "Claim" ? "" : "hidden"}>
         <div class="section-head"><h3>Claim</h3><span class="section-badge">${documentsHave}/${a.documents.length} ready</span></div>
         
         <div class="document-list">${a.documents.map((d, i) => `<article class="document ${d.status}">
@@ -207,10 +207,10 @@ ${App.state.claimMailsText}`);
         <div class="glossary-grid">${glossaryKeys.map((key) => `<button type="button" class="glossary-card term" data-term="${key}"><strong>${App.esc(TERMS[key].title)}</strong><span>›</span></button>`).join("")}</div>
       </section>
 
-      <section class="tab-panel" data-panel="Action" ${activeTab === "Action" ? "" : "hidden"}>
+      <section class="tab-panel" tabindex="0" data-panel="Action" ${activeTab === "Action" ? "" : "hidden"}>
         <div class="section-head"><h3>Action</h3><span class="section-badge">You approve first</span></div>
         <details class="fold"><summary>Your notes & flags (${auditTrail.length})</summary>
-        ${auditTrail.length ? `<ul class="audit-trail">${auditTrail.map((item) => `<li><strong>${App.esc(item.kind)}</strong><span>${App.esc(item.target)}</span><p>${App.esc(item.text)}</p></li>`).join("")}</ul></details>` : `<p class="muted">None yet.</p>`}
+        ${auditTrail.length ? `<ul class="audit-trail">${auditTrail.map((item) => `<li><strong>${App.esc(item.kind)}</strong><span>${App.esc(item.target)}</span><p>${App.esc(item.text)}</p></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`}</details>
         <h3 class="fold-h">Grievance</h3>
         <label>Hospital email <input id="hospital-email" type="email" value="${App.esc(a.hospitalEmail || "")}"></label>
         <textarea id="grievance" rows="9">${App.esc(App.state.grievance || "")}</textarea>
@@ -265,8 +265,11 @@ ${App.state.claimMailsText}`);
       const banner = document.querySelector("#evidence-banner");
       banner.hidden = false; banner.textContent = `Line ${ids.join(" & ")} ↓`;
       const panel = document.querySelector('[data-panel="Bill"]');
-      const line = document.querySelector(`#bill-line-${ids[ids.length - 1]}`);
-      if (panel && line) panel.scrollTo({ top: Math.max(0, line.offsetTop - panel.offsetTop - 70), behavior: "smooth" });
+      const line = document.querySelector(`#bill-line-${ids[0]}`);
+      if (panel && line) requestAnimationFrame(() => {
+        const top = panel.scrollTop + line.getBoundingClientRect().top - panel.getBoundingClientRect().top - 64;
+        panel.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      });
     });
     document.querySelectorAll(".term").forEach((b) => b.onclick = (event) => {
       event.preventDefault();
