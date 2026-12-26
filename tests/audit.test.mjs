@@ -573,3 +573,27 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
   assert.match(css, /\.bot-avatar\{/);
   assert.match(css, /--bot-bg/);
 });
+
+test("Ask is Chat with Maya; gate/landing visibility and feed dedupe", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="maya-head-avatar"/);
+  assert.match(html, /Manager · I have the full verdict/);
+  assert.match(html, /data-maya-q="questionable"/);
+  assert.match(html, /Why does insurance pay less\?/);
+  assert.match(html, /What should I do next\?/);
+  assert.doesNotMatch(html, /Ask anything/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /Chat with Maya/);
+  assert.match(app, /Ask Maya…/);
+  assert.match(app, /seenFeed\.has\(sig\)/);
+  assert.match(app, /Rhea did not report, so the code draft is ready/);
+  assert.match(app, /assistantMode !== mode/);
+  const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
+  assert.match(site, /I'm Maya — your manager/);
+  assert.match(site, /placeholder = "Ask Maya…"/);
+  assert.match(site, /data-agent-check/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+  assert.match(css, /questions-gate #assistant-status\{display:none\}/);
+  assert.match(css, /from-front \.chat-details p\{color:rgba\(255,255,255,\.88\)\}/);
+});

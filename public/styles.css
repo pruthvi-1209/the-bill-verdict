@@ -190,7 +190,10 @@ label[for],.tab-panel label{display:block;color:var(--muted);font-size:14px;marg
 
 /* Assistant sheet */
 .assistant{display:flex;flex-direction:column;background:#fff;border-left:1px solid rgba(0,0,0,.06);padding:20px 18px 14px}
-.assistant-head{display:flex;justify-content:space-between;align-items:center}
+.assistant-head{display:flex;align-items:center;gap:11px}
+.assistant-head-text{flex:1;min-width:0}
+#assistant-subtitle{margin:1px 0 0;color:var(--faint);font-size:13px}
+.maya-head-avatar{width:44px;height:44px;font-size:16px}
 .assistant-head h2{margin:0;font-size:24px;font-weight:650;letter-spacing:-.02em}
 #assistant-close{background:#e8e8ed;border:0;width:30px;height:30px;border-radius:50%;font-size:16px;color:var(--muted);line-height:1}
 #assistant-status{color:var(--faint);font-size:13.5px;margin:8px 0}
@@ -373,9 +376,9 @@ body.agent-room-on .privacy-line{display:none}
 .agent-room-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .agent-room-head h2{margin:6px 0 4px;font-size:32px;letter-spacing:-.025em;line-height:1.05}
 #agent-room-status{margin:0;color:var(--muted);font-size:14px}
-.team-members{list-style:none;margin:16px 0 0;padding:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.team-members{list-style:none;margin:16px 0 0;padding:2px 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .team-members::-webkit-scrollbar{display:none}
-.team-members li{flex:1 0 auto;display:grid;justify-items:center;gap:1px;padding:8px 6px;border-radius:16px;background:var(--bg);min-width:58px}
+.team-members li{display:grid;justify-items:center;gap:1px;padding:8px 2px;border-radius:16px;background:var(--bg);min-width:0;overflow:visible}
 .team-avatar,.work-avatar{--bot:#1d1d1f;--bot-bg:#e8e8ed;background:linear-gradient(145deg,#fff,var(--bot-bg));color:var(--bot);box-shadow:inset 0 0 0 1px rgb(0 0 0/.06),0 4px 14px rgb(0 0 0/.08)}
 .team-avatar{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;font-weight:700;font-size:14px;flex:0 0 auto;overflow:visible}
 .bot-avatar{display:block;width:112%;height:112%;max-width:none;overflow:visible}
@@ -397,16 +400,16 @@ body.agent-room-on .privacy-line{display:none}
 .team-members li[data-state=done] .team-avatar i{background:#30d158}
 .team-members li[data-state=failed] .team-avatar i{background:var(--bad)}
 .team-members li[data-state=declined] .team-avatar i,.team-members li[data-state=skipped] .team-avatar i{background:#aeaeb2}
-.team-member-name{font-size:13px;font-weight:650}
-.team-member-role{font-size:11px;color:var(--faint);white-space:nowrap}
+.team-member-name{font-size:12.5px;font-weight:650;white-space:nowrap}
+.team-member-role{font-size:10px;color:var(--faint);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .team-checklist{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding:8px 0 2px;background:#fff}
 .team-checklist span{background:var(--bg);color:var(--muted);border-radius:980px;padding:5px 12px;font-size:13px;font-weight:600}
 .team-checklist span[data-state=working]{background:#eef4ff;color:var(--blue)}
 .team-checklist span[data-state=consent]{background:#fff4e0;color:#b26a00}
 .team-checklist span[data-state=done]{background:#e4f7e9;color:var(--good)}
 .team-checklist span[data-state=failed]{background:#fdecea;color:var(--bad)}
-.agent-room-feed{list-style:none;margin:12px 0 0;padding:16px 14px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:180px;flex:1 1 auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);border-radius:24px;scroll-behavior:smooth}
-.chat-msg{display:flex;gap:9px;align-items:flex-end;animation:chat-in .32s ease both}
+.agent-room-feed{list-style:none;margin:12px 0 0;padding:16px 14px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;overflow-x:hidden;min-height:180px;flex:1 1 auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);border-radius:24px;scroll-behavior:smooth}
+.chat-msg{display:flex;gap:9px;align-items:flex-end;min-width:0;animation:chat-in .32s ease both}
 .chat-msg.from-front{flex-direction:row-reverse}
 .chat-msg.grouped{margin-top:-8px}
 .chat-msg.grouped .team-avatar{visibility:hidden}
@@ -431,7 +434,8 @@ body.agent-room-on .privacy-line{display:none}
 .chat-details{margin-top:7px;font-size:12px}
 .chat-details summary{cursor:pointer;color:var(--faint);list-style:none}
 .chat-details summary::-webkit-details-marker{display:none}
-.from-front .chat-details summary{color:rgba(255,255,255,.75)}
+.from-front .chat-details summary{color:rgba(255,255,255,.92);text-decoration:underline;text-underline-offset:2px}
+.from-front .chat-details p{color:rgba(255,255,255,.88)}
 .chat-details code{display:inline-block;margin-top:5px;background:rgba(0,113,227,.1);color:var(--blue);border-radius:6px;padding:1px 7px;font-size:11.5px}
 .from-front .chat-details code{background:rgba(255,255,255,.22);color:#fff}
 .chat-details p{margin:5px 0 0;font-size:12px;color:var(--muted)}
@@ -449,12 +453,14 @@ body.agent-room-on .privacy-line{display:none}
   .agent-room-head h2{font-size:28px}
   .agent-room-feed{min-height:240px;padding:14px 11px}
   .chat-main{max-width:88%}
-  .team-members li{min-width:54px}
 }
 
 /* Needs you: question queue above Ask chat */
 #needs-you{flex:0 1 auto;min-height:0;max-height:48%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.ask-label{margin:12px 0 6px;color:var(--faint);font-size:12.5px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
+.maya-chips{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 4px}
+.maya-chips[hidden]{display:none}
+.maya-chips button{background:#eef4ff;border:1px solid rgba(0,113,227,.25);color:var(--blue-dark);border-radius:980px;padding:8px 14px;font-size:13.5px;font-weight:550;min-height:38px}
+.maya-chips button:hover{background:#dbeafe}
 .q-progress{margin:4px 0 8px;color:var(--blue);font-weight:650;font-size:13.5px}
 .q-card{background:#fff8e6;border:1px solid rgba(255,159,10,.35);border-radius:20px;padding:16px}
 .q-card h3{margin:0;font-size:19px;letter-spacing:-.015em}
@@ -468,7 +474,7 @@ body.agent-room-on .privacy-line{display:none}
 .q-receipt{margin:8px 0 0}
 
 /* Question gate: Ask appears only after verdict reveal */
-body.questions-gate #agent-app,body.questions-gate .ask-label{display:none}
+body.questions-gate #agent-app,body.questions-gate .maya-chips,body.questions-gate #assistant-status{display:none}
 body.questions-gate #needs-you{max-height:none;flex:1 1 auto}
 .waiting-shell h2{font-size:clamp(32px,4vw,48px);letter-spacing:-.025em;margin:6px 0}
 .waiting-copy{color:var(--muted);font-size:17px;max-width:560px}

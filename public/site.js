@@ -17,7 +17,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "I am The Bill Verdict. Paste a hospital bill or load the sample, and the four desks will check it line by line with evidence.";
+  static GREETING = "Hi, I'm Maya — your manager. I have the full verdict and the whole team behind me. Ask me anything about your bill.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -57,7 +57,7 @@ export class AssistantMount {
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
         ? "Assistant needs your AI provider key. Add it in AI model settings below."
-        : "Assistant connected to this page.";
+        : "Maya is here — she has the full verdict.";
       if (!needsKey) {
         AssistantMount.greet();
         AssistantMount.markChat();
@@ -113,7 +113,7 @@ export class AssistantMount {
 
   static markChat() {
     const input = document.querySelector("#ns-input");
-    if (input) input.setAttribute("data-agent-check", "input");
+    if (input) { input.setAttribute("data-agent-check", "input"); input.placeholder = "Ask Maya…"; }
     document.querySelectorAll("#agent-app button").forEach((b) => {
       if (/send/i.test(b.textContent || "")) b.setAttribute("data-agent-check", "send");
     });

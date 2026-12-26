@@ -15,7 +15,7 @@
   <a class="brand" href="#" aria-label="The Bill Verdict home"><span class="brand-mark" aria-hidden="true">✓</span><strong>The Bill Verdict</strong></a>
   <nav class="top-actions" aria-label="App">
     <button type="button" id="roadmap-btn" class="text-link">Roadmap</button>
-    <button type="button" id="assistant-toggle" class="ask-pill" aria-expanded="true">Ask</button>
+    <button type="button" id="assistant-toggle" class="ask-pill" aria-expanded="false">Maya</button>
   </nav>
 </header>
 
@@ -125,12 +125,20 @@
 
   <section id="assistant" class="assistant" data-mobile-view="assistant" aria-labelledby="assistant-heading">
     <div class="assistant-head">
-      <h2 id="assistant-heading">Needs you</h2>
+      <span class="team-avatar maya-head-avatar" data-key="front" id="maya-head-avatar" aria-hidden="true" hidden>M</span>
+      <div class="assistant-head-text">
+        <h2 id="assistant-heading">Needs you</h2>
+        <p id="assistant-subtitle" hidden>Manager · I have the full verdict</p>
+      </div>
       <button type="button" id="assistant-close" aria-label="Hide assistant">×</button>
     </div>
     <p id="assistant-status" role="status">Connecting…</p>
     <section id="needs-you" aria-label="Questions that need you"></section>
-    <p class="ask-label">Ask anything</p>
+    <div class="maya-chips" id="maya-chips" role="group" aria-label="Suggested questions for Maya" hidden>
+      <button type="button" data-maya-q="questionable">Why is part of my bill questionable?</button>
+      <button type="button" data-maya-q="payout">Why does insurance pay less?</button>
+      <button type="button" data-maya-q="next">What should I do next?</button>
+    </div>
     <div id="agent-app">
       <div data-ns-slot="header"></div>
       <div class="assistant-panels">
@@ -145,7 +153,7 @@
 <nav class="mobile-nav" aria-label="Views">
   <button type="button" data-view-btn="check" aria-pressed="true">Check</button>
   <button type="button" data-view-btn="verdict" aria-pressed="false">Verdict</button>
-  <button type="button" data-view-btn="assistant" aria-pressed="false">Ask</button>
+  <button type="button" data-view-btn="assistant" aria-pressed="false">Maya</button>
 </nav>
 
 <dialog id="roadmap-dialog" aria-labelledby="roadmap-heading">

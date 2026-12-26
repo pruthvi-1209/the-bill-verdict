@@ -283,6 +283,7 @@ ${App.state.claimMailsText}`);
       }
     }, 500);
     let lastSender = "";
+    const seenFeed = new Set();
     const memberOf = (key) => teamMember(key);
     const scrollChat = () => { if (roomFeed) roomFeed.scrollTop = roomFeed.scrollHeight; };
     // Typing bubbles sit at the bottom, only for desks whose real state is
@@ -321,6 +322,9 @@ ${App.state.claimMailsText}`);
     };
     const addFeed = (item, extra = {}) => {
       if (!item || run !== App.state.workRun) return;
+      const sig = `${item.key}|${item.kind || ""}|${item.to || ""}|${item.text}`;
+      if (seenFeed.has(sig)) return; // duplicate assignment/report events
+      seenFeed.add(sig);
       if (item.key === "front" && frontLine) frontLine.textContent = item.text;
       if (!roomFeed) return;
       roomFeed.querySelectorAll(".chat-typing").forEach((el) => el.remove());
@@ -418,7 +422,7 @@ ${App.state.claimMailsText}`);
       const input = document.querySelector("#ns-input");
       const send = document.querySelector("#ns-send");
       const fresh = document.querySelector("#ns-newchat");
-      if (input) { input.disabled = lock; input.placeholder = lock ? "Agents working on your bill…" : "Type a request…"; }
+      if (input) { input.disabled = lock; input.placeholder = lock ? "Maya and the team are working…" : "Ask Maya…"; }
       if (send) send.disabled = lock;
       if (fresh) fresh.disabled = lock;
     };
@@ -574,7 +578,53 @@ ${App.state.claimMailsText}`);
 
   // Right rail question queue: cards only when a real decision/input is
   // needed. Answers write to the same App state/audit trail.
+  // Right rail: question queue before the verdict, Chat with Maya after.
+  // Maya is the manager with the full verdict; she routes desks internally.
+  static syncAssistantHead() {
+    const revealed = !!App.state.audit && !App.state.gateActive;
+    // Landing: no Ask/Maya panel open. Gate: Needs-you only. Verdict: Maya.
+    const mode = revealed ? "verdict" : (App.state.gateActive || App.state.agentRunning ? "gate" : "landing");
+    if (App.state.assistantMode !== mode) {
+      App.state.assistantMode = mode;
+      document.body.classList.toggle("assistant-hidden", mode === "landing");
+      document.querySelector("#assistant-toggle")?.setAttribute("aria-expanded", String(mode !== "landing"));
+    }
+    const heading = document.querySelector("#assistant-heading");
+    if (heading) heading.textContent = revealed ? "Chat with Maya" : "Needs you";
+    const avatar = document.querySelector("#maya-head-avatar");
+    if (avatar) avatar.hidden = !revealed;
+    const subtitle = document.querySelector("#assistant-subtitle");
+    if (subtitle) subtitle.hidden = !revealed;
+    const chips = document.querySelector("#maya-chips");
+    if (chips) {
+      chips.hidden = !revealed;
+      const q = chips.querySelector('[data-maya-q="questionable"]');
+      if (q && App.state.audit) q.textContent = `Why ${App.inr(App.state.audit.questionable)} questionable?`;
+    }
+  }
+
+  static initMayaChips() {
+    document.querySelectorAll("[data-maya-q]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const input = document.querySelector("#ns-input");
+        if (!input || input.disabled) return;
+        const a = App.state.audit;
+        const questions = {
+          questionable: a ? `Why is ${App.inr(a.questionable)} of my bill questionable? Show the evidence.` : "Why is part of my bill questionable?",
+          payout: "Why does insurance pay less than the bill? Show the maths step by step.",
+          next: "What should I do next?",
+        };
+        input.value = questions[chip.dataset.mayaQ] || chip.textContent;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        const send = document.querySelector("#ns-send")
+          || [...document.querySelectorAll("#agent-app button")].find((b) => /^send$/i.test(b.textContent.trim()));
+        send?.click();
+      });
+    });
+  }
+
   static renderNeedsYou() {
+    App.syncAssistantHead();
     const host = document.querySelector("#needs-you");
     if (!host) return;
     const a = App.state.audit;
@@ -586,7 +636,7 @@ ${App.state.claimMailsText}`);
         <button type="button" class="cta" data-consent-proxy="allow">Allow once</button>
         <button type="button" data-consent-proxy="always">Always allow</button>
         <button type="button" data-consent-proxy="decline">Decline</button></div>
-        <p class="q-note">This presses the actual consent card in Ask below.</p>` });
+        <p class="q-note">This presses the actual consent card below.</p>` });
     if (a) {
       for (const l of a.lines.filter((x) => x.unclear && !App.state.definitions[x.id] && !App.state.flags[`line-${x.id}`])) {
         cards.push({ id: `unclear-${l.id}`, asker: "bill", title: `What is “${App.esc(l.label)}”?`,
@@ -609,7 +659,7 @@ ${App.state.claimMailsText}`);
         body: `<div class="q-actions"><button type="button" class="cta" data-q-sharpen>Add claim mails / policy</button>
           <button type="button" data-q-dismiss="sharpen">Not now</button></div>` });
       if (!App.state.gateActive && a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", asker: "rights", title: "Approve the grievance letter?",
-        why: "Rhea prepared it. Nothing sends without your exact approval in the Action tab.",
+        why: App.state.deskStates?.rights?.state === "done" ? "Rhea prepared it. Nothing sends without your exact approval in the Action tab." : "Rhea did not report, so the code draft is ready instead. Nothing sends without your exact approval in the Action tab.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
           <button type="button" data-q-dismiss="approval">Not now</button></div>` });
       if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded) {
@@ -1004,7 +1054,7 @@ ${App.state.claimMailsText}`);
     if (emailConsent) emailConsent.checked = false;
     document.querySelectorAll(".sharpen, .advanced").forEach((d) => { d.open = false; });
     const ask = document.querySelector("#ns-input");
-    if (ask) { ask.value = ""; ask.disabled = false; ask.placeholder = "Type a request…"; }
+    if (ask) { ask.value = ""; ask.disabled = false; ask.placeholder = "Ask Maya…"; }
     const send = document.querySelector("#ns-send"); if (send) send.disabled = false;
     const fresh = document.querySelector("#ns-newchat");
     if (fresh) { fresh.disabled = false; fresh.click(); } // clears chat + consent receipts
@@ -1055,6 +1105,7 @@ ${App.state.claimMailsText}`);
   static init() {
     App.hydrateBotAvatars();
     App.initTeamIntro();
+    App.initMayaChips();
     App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));
     const roadmap = document.querySelector("#roadmap-dialog");
