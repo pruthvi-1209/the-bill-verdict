@@ -92,6 +92,7 @@ ${App.state.claimMailsText}`);
         return { ok: true, version: App.state.version, preserved: true, note: "Current verdict preserved; empty audit ignored.", ...App.page.auditSummary() };
       }
       App.state.audit = audit;
+      if (typeof window !== "undefined") window.__billVerdictAudit = audit; // chips share verdict context
       App.state.version++;
       if (typeof document !== "undefined" && !App.state.suppressRender) App.render();
       return { ok: true, version: App.state.version, ...App.page.auditSummary() };
@@ -258,6 +259,7 @@ ${App.state.claimMailsText}`);
       }
     }
     App.state.agentRunning = true;
+    App.state.consentWaitMs = 0; App.state.consentWaitingSince = 0; App.state.agentBudgetResetAt = 0;
     App.state.agentTurnEnded = false;
     App.state.fallbackChosen = false;
     if (App.state.policyDeclined) {
@@ -463,7 +465,16 @@ ${App.state.claimMailsText}`);
     };
     const onConsent = (e) => {
       const detail = e.detail || {};
+      if (detail.phase === "waiting") App.state.consentWaitingSince = Date.now();
+      else {
+        if (App.state.consentWaitingSince) App.state.consentWaitMs = (App.state.consentWaitMs || 0) + (Date.now() - App.state.consentWaitingSince);
+        App.state.consentWaitingSince = 0;
+        // After Allow, Policy gets the full agent budget again: time spent
+        // before/during the consent pause never eats its working time.
+        if (detail.decision === "allow" || detail.decision === "always") App.state.agentBudgetResetAt = Date.now();
+      }
       App.state.consentWaiting = detail.phase === "waiting";
+      if (typeof window !== "undefined") window.__billVerdictConsentWaiting = App.state.consentWaiting;
       if (detail.phase !== "waiting" && detail.decision === "decline") App.state.policyDeclined = true;
       if (detail.phase !== "waiting") {
         App.state.consentReceipt = detail.decision === "decline"
@@ -560,7 +571,7 @@ ${App.state.claimMailsText}`);
               addFeed({ who: "Manager", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks).filter((k) => !only || only.includes(k));
-            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started < 12000) { // daily quota: retrying only burns calls
+            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started - (App.state.consentWaitMs || 0) < 12000) { // daily quota: retrying only burns calls
               addFeed({ who: "Manager", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
@@ -579,10 +590,11 @@ ${App.state.claimMailsText}`);
           // 28s of agent work, not wall time: consent pause truly pauses
           // the deadline while the user decides.
           const deadline = new Promise((resolve) => {
-            let activeMs = 0; let last = Date.now();
+            let activeMs = 0; let last = Date.now(); let resetSeen = App.state.agentBudgetResetAt || 0;
             const tick = setInterval(() => {
               const now = Date.now();
-              if (!App.state.consentWaiting) activeMs += now - last;
+              if ((App.state.agentBudgetResetAt || 0) > resetSeen) { resetSeen = App.state.agentBudgetResetAt; activeMs = 0; last = now; return; }
+              if (!App.state.consentWaiting && !window.__billVerdictConsentWaiting) activeMs += now - last;
               last = now;
               if (activeMs >= 28000) { clearInterval(tick); resolve("timeout"); }
             }, 250);
@@ -629,7 +641,7 @@ ${App.state.claimMailsText}`);
       detail: { state: DESKS.some((d) => desks[d.key].state === "failed") ? "failed" : "done" },
     }));
     App.state.deskStates = desks;
-    const elapsedMs = Date.now() - started;
+    const elapsedMs = Math.max(0, Date.now() - started - (App.state.consentWaitMs || 0));
     const finalSecs = `${Math.round(elapsedMs / 1000)}s`;
     if (elapsedEl) elapsedEl.textContent = finalSecs;
     if (roomElapsed) roomElapsed.textContent = finalSecs;
@@ -796,7 +808,7 @@ ${App.state.claimMailsText}`);
   // Suggestion chips answer locally from code evidence: never a dead click,
   // never blocked by provider quota or a settling background turn.
   static managerLocalAnswer(kind) {
-    const a = App.state.audit;
+    const a = App.state.audit || (typeof window !== "undefined" ? window.__billVerdictAudit : null);
     if (!a) return "Upload a bill first — then I can answer from its evidence.";
     if (kind === "questionable") {
       const q = a.findings.filter((f) => f.verdict === "questionable");
@@ -1303,7 +1315,7 @@ ${App.state.claimMailsText}`);
     s.workRun++; // invalidate any in-flight run's feed/timer
     App.resetQuestionState();
     s.billText = ""; s.claimMailsText = ""; s.claimMails = null; s.policy = null;
-    s.audit = null; s.sourceLabel = ""; s.lastAgentContext = null;
+    s.audit = null; if (typeof window !== "undefined") window.__billVerdictAudit = null; s.sourceLabel = ""; s.lastAgentContext = null;
     s.agentRunning = false; s.agentTurnEnded = false; s.suppressRender = false;
     s.gateActive = false; s.billFingerprint = ""; s.runStartedAt = 0; s.quotaExhausted = false; s.assistantMode = null;
     if (typeof document === "undefined") return;
@@ -1485,6 +1497,7 @@ ${App.state.claimMailsText}`);
       // turn; desk cards follow its stream events before verdict reveal.
       const audit = computeAudit(parseBill(App.state.billText), App.state.policy || {}, App.state.definitions);
       App.state.audit = audit;
+      window.__billVerdictAudit = audit; // Manager chips bind to this verdict
       App.state.grievance = draftGrievance(audit, Object.values(App.state.notes));
       App.state.sourceLabel = sample ? "Sample" : "";
       App.state.version += 2;

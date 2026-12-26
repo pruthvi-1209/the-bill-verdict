@@ -769,7 +769,7 @@ test("live defects: peer name, terminal desks, verdict guard, Gemini primary, av
   assert.match(proxy, /X-BillVerdict-Provider": "openrouter-free"/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /settleDeskStates\(desks, outcome\.status\)/);
-  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting\) activeMs/); // fail-fast, no 56s wait
+  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting && !window\.__billVerdictConsentWaiting\) activeMs/); // fail-fast, wait excluded
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.team-members li\{overflow:hidden\}/);
   assert.match(css, /\.work-avatar\{overflow:hidden/);
@@ -934,14 +934,14 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
   assert.match(html, /styles\.css\?v=20261226i/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226i/);
+  assert.match(html, /app\.js\?v=20261226j/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
   assert.match(css, /body\.agent-room-on:not\(\.verdict-revealed\) \.assistant\{display:none!important\}/);
   assert.match(css, /\.work-desks\{grid-template-columns:repeat\(4,minmax\(150px,1fr\)\)\}/);
   assert.match(css, /\.work-desk-top strong\{white-space:normal;overflow-wrap:normal;word-break:normal/);
-  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting\) activeMs/);
+  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting && !window\.__billVerdictConsentWaiting\) activeMs/);
   assert.match(app, /only \? 12000 : 8000/);
   assert.match(css, /html,body,\.topbar,\.app-shell,\.rail,\.workspace,\.empty-state,\.team-intro,\.team-stage\{background:#fbfbfd\}/);
   assert.match(css, /\.team-intro \.team-avatar\{background:transparent;box-shadow:none\}/);
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226i"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226j"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1024,4 +1024,18 @@ test("every agent intro uses the identical B Split layout", () => {
   // No halo ring or tile behind any intro bot.
   assert.match(css, /\.team-intro \.bot-orbit\{display:none!important\}/);
   assert.match(css, /\.team-intro \.node-platform\{display:none!important\}/);
+});
+
+
+test("single App instance; consent wait excluded and budget resets on Allow; chips use verdict", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
+  const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
+  assert.match(actions, /from "\.\/app\.js\?v=20261226j"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226j/);
+  assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
+  assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
+  assert.match(app, /consentWaitMs/);
+  assert.match(app, /window\.__billVerdictAudit = audit/);
+  assert.match(app, /App\.state\.audit \|\| \(typeof window !== "undefined" \? window\.__billVerdictAudit/);
 });
