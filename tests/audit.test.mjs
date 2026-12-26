@@ -814,3 +814,20 @@ test("Policy peer timeout: bounded fallback, main Gemini proxy, retry-only, no s
   const deploy = readFileSync(new URL("../docs/deploy.md", import.meta.url), "utf8");
   assert.match(deploy, /needs NO `GEMINI_API_KEY` secret/);
 });
+
+test("post-verdict rail is compact agent status only", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(html, /id="top-new-bill-btn"[^>]*hidden>New bill/); // discreet reset in top bar
+  assert.match(html, /data-check="front"[^>]*>Manager/); // five status chips incl. Manager
+  assert.match(app, /setVerdictRevealed\(true\)/);
+  assert.match(app, /roomStatus\.textContent = "Verdict ready\."/);
+  assert.match(app, /data-add-documents>Add documents/); // only in Insurance tab
+  assert.match(app, /openDocuments\(\)/);
+  assert.match(css, /body\.verdict-revealed \.agent-room-feed/);
+  assert.match(css, /body\.verdict-revealed \.agent-room-actions/);
+  assert.match(css, /body\.verdict-revealed \.sharpen/);
+  assert.match(css, /body\.documents-open \.sharpen\{display:block;position:fixed/);
+  assert.doesNotMatch(app, /Add claim mails to sharpen this/);
+});

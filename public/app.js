@@ -286,6 +286,7 @@ ${App.state.claimMailsText}`);
     // Left rail becomes the team chat: same real events, presented as a
     // team working together. The Manager, coordinates from the right, desks
     // report from the left, typing shows only while a desk truly runs.
+    App.setVerdictRevealed(false);
     document.body.classList.add("agent-room-on");
     document.body.classList.add("questions-gate");
     App.state.gateActive = true;
@@ -349,6 +350,11 @@ ${App.state.claimMailsText}`);
         front.dataset.state = App.state.agentTurnEnded ? "done" : "working";
         const av = front.querySelector(".team-avatar");
         if (av) av.dataset.botState = App.state.agentTurnEnded ? "done" : "working";
+        const check = document.querySelector('[data-check="front"]');
+        if (check) {
+          check.dataset.state = front.dataset.state;
+          check.textContent = `Manager ${App.state.agentTurnEnded ? "✓" : "…"}`;
+        }
       }
       syncTyping();
     };
@@ -567,7 +573,7 @@ ${App.state.claimMailsText}`);
     addFeed({ who: "Manager", key: "front", kind: "summary",
       text: teamClosing(desks, { status: outcome.status, questionsLeft: App.requiredQuestions().length }) });
     if (run === App.state.workRun) syncTeam();
-    if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Team chat kept as your audit trail — New bill restores the start screen.`;
+    if (roomStatus) roomStatus.textContent = App.state.agentOutcome;
     App.state.lastAgentContext = context;
     App.syncGate();
     App.renderNeedsYou();
@@ -593,6 +599,7 @@ ${App.state.claimMailsText}`);
   }
 
   static renderWaiting() {
+    App.setVerdictRevealed(false);
     const out = document.querySelector("#result");
     if (!out) return;
     const { total, left: remaining, cleared } = App.syncGate();
@@ -650,6 +657,41 @@ ${App.state.claimMailsText}`);
       const q = chips.querySelector('[data-manager-q="questionable"]');
       if (q && App.state.audit) q.textContent = `Why ${App.inr(App.state.audit.questionable)} questionable?`;
     }
+  }
+
+  static setVerdictRevealed(revealed) {
+    if (typeof document === "undefined") return;
+    document.body.classList.toggle("verdict-revealed", !!revealed);
+    if (!revealed) document.body.classList.remove("documents-open");
+    const topNew = document.querySelector("#top-new-bill-btn");
+    if (topNew) topNew.hidden = !revealed;
+    if (revealed) {
+      const roomStatus = document.querySelector("#agent-room-status");
+      if (roomStatus) roomStatus.textContent = "Verdict ready.";
+    }
+  }
+
+  static openDocuments() {
+    if (typeof document === "undefined") return;
+    const details = document.querySelector(".sharpen");
+    const summary = document.querySelector("#sharpen-summary");
+    const close = document.querySelector("#close-documents-btn");
+    if (summary) summary.textContent = "Add documents";
+    if (close) close.hidden = false;
+    if (details) details.open = true;
+    document.body.classList.add("documents-open");
+    document.querySelector("#claim-mail-files")?.focus();
+  }
+
+  static closeDocuments() {
+    if (typeof document === "undefined") return;
+    document.body.classList.remove("documents-open");
+    const details = document.querySelector(".sharpen");
+    if (details) details.open = false;
+    const summary = document.querySelector("#sharpen-summary");
+    if (summary) summary.textContent = "+ Sharpen verdict";
+    const close = document.querySelector("#close-documents-btn");
+    if (close) close.hidden = true;
   }
 
   // Chat with Manager header bot: listening idle, working while Manager answers,
@@ -808,13 +850,7 @@ ${App.state.claimMailsText}`);
       else App.renderNeedsYou();
     });
     const sharpen = host.querySelector("[data-q-sharpen]");
-    if (sharpen) sharpen.onclick = () => {
-      document.body.classList.remove("assistant-hidden");
-      const details = document.querySelector(".sharpen");
-      if (details) { details.open = true; details.scrollIntoView({ block: "center" }); }
-      document.querySelector("#claim-mail-files")?.focus();
-      if (window.matchMedia("(max-width: 820px)").matches) App.setView("check");
-    };
+    if (sharpen) sharpen.onclick = () => App.openDocuments();
     const review = host.querySelector("[data-q-review]");
     if (review) review.onclick = () => {
       App.state.activeTab = "Action"; App.render();
@@ -853,6 +889,7 @@ ${App.state.claimMailsText}`);
     const a = App.state.audit;
     const out = document.querySelector("#result");
     if (!a || !out) return;
+    App.setVerdictRevealed(true);
     const conf = a.confidence;
     const tabs = ["Findings", "Bill", "Insurance", "Claim", "Action"];
     if (!tabs.includes(App.state.activeTab)) App.state.activeTab = "Findings";
@@ -935,7 +972,7 @@ ${App.state.claimMailsText}`);
       </section>
 
       <section class="tab-panel" tabindex="0" data-panel="Insurance" ${activeTab === "Insurance" ? "" : "hidden"}>
-        <div class="section-head"><h3>Insurance</h3><span class="section-badge">${App.inr(a.insurance.expectedPayout)}</span></div>
+        <div class="section-head"><h3>Insurance</h3><span class="section-actions"><button type="button" class="text-link add-documents" data-add-documents>Add documents</button><span class="section-badge">${App.inr(a.insurance.expectedPayout)}</span></span></div>
         <div class="insurance-grid">
           <article class="mini-card"><span>Sum insured</span><strong>${App.inr(a.policy.sumInsured)}</strong></article>
           <article class="mini-card"><span>Previous paid claims</span><strong>${App.inr(previousClaims)}</strong><small>${a.policy.previousClaimsSource === "claim-mails" ? "Source: claim mails" : previousClaims ? "Source: policy / manual" : "Not supplied yet"}</small></article>
@@ -947,7 +984,7 @@ ${App.state.claimMailsText}`);
         <details class="fold"><summary>How we got there</summary><div class="maths-card"><table>${a.insurance.steps.map((s) => `<tr><td>${App.termLinks(s.label)}</td><td>${s.amount < 0 ? "−" : ""}${App.inr(Math.abs(s.amount))}</td></tr>`).join("")}</table></div></details>
         ${claimMails.length ? `<h3 class="fold-h">From your claim mails</h3>
           <div class="claim-mail-list">${claimMails.map((c) => `<article class="claim-mail"><span>✓</span><div><strong>${App.esc(c.id || "Claim")}</strong><p>${App.inr(c.amount)} paid${c.date ? ` on ${App.esc(c.date)}` : ""}</p><small>${App.esc(c.subject || "Claim settlement mail")}</small></div></article>`).join("")}</div>
-          ${ignoredMails.length ? `<details class="ignored-mails"><summary>Ignored ${ignoredMails.length} mail(s) — duplicate / rejected / pre-authorisation</summary><ul>${ignoredMails.map((m) => `<li><strong>${App.esc(m.id || "Mail")}</strong> — ${App.esc(m.reason)}<br><small>${App.esc(m.subject || "")}</small></li>`).join("")}</ul></details>` : ""}` : `<p class="muted">+ Add claim mails to sharpen this.</p>`}
+          ${ignoredMails.length ? `<details class="ignored-mails"><summary>Ignored ${ignoredMails.length} mail(s) — duplicate / rejected / pre-authorisation</summary><ul>${ignoredMails.map((m) => `<li><strong>${App.esc(m.id || "Mail")}</strong> — ${App.esc(m.reason)}<br><small>${App.esc(m.subject || "")}</small></li>`).join("")}</ul></details>` : ""}` : `<p class="muted">Claim mails not added yet.</p>`}
         <p class="muted small">Policy Desk asks consent before contact.</p>
       </section>
 
@@ -1001,6 +1038,7 @@ ${App.state.claimMailsText}`);
   }
 
   static wireResult() {
+    document.querySelector("[data-add-documents]")?.addEventListener("click", () => App.openDocuments());
     const tabButtons = [...document.querySelectorAll("[data-tab]")];
     tabButtons.forEach((b, index) => {
       b.onclick = () => {
@@ -1137,6 +1175,8 @@ ${App.state.claimMailsText}`);
     s.agentRunning = false; s.agentTurnEnded = false; s.suppressRender = false;
     s.gateActive = false; s.billFingerprint = ""; s.runStartedAt = 0;
     if (typeof document === "undefined") return;
+    App.setVerdictRevealed(false);
+    App.closeDocuments();
     document.body.classList.remove("agent-room-on", "questions-gate");
     const room = document.querySelector(".agent-room");
     if (room) room.hidden = true;
@@ -1265,6 +1305,7 @@ ${App.state.claimMailsText}`);
     const setBillStatus = (text) => { if (billStatus) billStatus.textContent = text; };
 
     const runFromPage = async ({ silent = false, mode = "bill", sample = false, fresh = false } = {}) => {
+      App.closeDocuments();
       let policy = null;
       const raw = document.querySelector("#policy-json").value.trim();
       if (raw) {
@@ -1314,6 +1355,11 @@ ${App.state.claimMailsText}`);
     };
 
     document.querySelector("#room-sample-btn")?.addEventListener("click", () => document.querySelector("#sample-btn")?.click());
+    document.querySelector("#top-new-bill-btn")?.addEventListener("click", () => document.querySelector("#new-bill-btn")?.click());
+    document.querySelector("#close-documents-btn")?.addEventListener("click", () => App.closeDocuments());
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.body.classList.contains("documents-open")) App.closeDocuments();
+    });
     document.querySelector("#new-bill-btn")?.addEventListener("click", () => {
       App.resetSession();
       setBillStatus("PDF stays in your browser.");

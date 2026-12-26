@@ -14,6 +14,7 @@
 <header class="topbar">
   <a class="brand" href="#" aria-label="The Bill Verdict home"><span class="brand-mark" aria-hidden="true">✓</span><strong>The Bill Verdict</strong></a>
   <nav class="top-actions" aria-label="App">
+    <button type="button" id="top-new-bill-btn" class="text-link" hidden>New bill</button>
     <button type="button" id="roadmap-btn" class="text-link">Roadmap</button>
     <button type="button" id="assistant-toggle" class="ask-pill" aria-expanded="false">Manager</button>
   </nav>
@@ -48,6 +49,7 @@
           <li data-member="rights" data-state="waiting"><span class="team-avatar" data-key="rights" data-bot-state="listening" role="img" aria-label="Rights Desk bot avatar"><img class="bot-avatar" data-bot="rights" src="assets/avatars/rhea.svg" alt="" loading="lazy" decoding="async"><i></i></span><span class="team-member-name">Rights Desk</span></li>
         </ul>
         <div class="team-checklist" aria-label="Team progress">
+          <span data-check="front" data-state="waiting">Manager …</span>
           <span data-check="bill" data-state="waiting">Bill Desk …</span>
           <span data-check="policy" data-state="waiting">Policy Desk …</span>
           <span data-check="claim" data-state="waiting">Claim Desk …</span>
@@ -62,8 +64,9 @@
       </section>
 
       <details class="sharpen">
-        <summary>+ Sharpen verdict</summary>
+        <summary id="sharpen-summary">+ Sharpen verdict</summary>
         <div class="sharpen-body">
+          <button type="button" id="close-documents-btn" class="text-link documents-close" hidden>Close</button>
           <label class="file">Add claim mails
             <input id="claim-mail-files" type="file" multiple accept=".eml,.txt,.md,message/rfc822,text/plain">
           </label>
