@@ -401,7 +401,7 @@ body.agent-room-on .privacy-line{display:none}
 .team-members li[data-state=failed] .team-avatar i{background:var(--bad)}
 .team-members li[data-state=declined] .team-avatar i,.team-members li[data-state=skipped] .team-avatar i{background:#aeaeb2}
 .team-member-name{font-size:12.5px;font-weight:650;white-space:nowrap}
-.team-member-role{font-size:10px;color:var(--faint);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.team-member-role{font-size:10px;color:var(--faint);white-space:normal;text-align:center;line-height:1.15;max-width:100%}
 .team-checklist{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding:8px 0 2px;background:#fff}
 .team-checklist span{background:var(--bg);color:var(--muted);border-radius:980px;padding:5px 12px;font-size:13px;font-weight:600}
 .team-checklist span[data-state=working]{background:#eef4ff;color:var(--blue)}
@@ -561,3 +561,10 @@ body.questions-gate #needs-you{max-height:none;flex:1 1 auto}
   .intro-bubble{min-height:80px}
   .intro-chips{margin-top:10px}
 }
+
+/* Sharpen never overlays the team chat / New bill: it stays in flow below
+   the room, capped and internally scrollable when open. */
+body.agent-room-on .sharpen{flex:0 0 auto;max-height:34dvh;overflow-y:auto;overscroll-behavior:contain;background:#fff;position:relative;z-index:1}
+body.agent-room-on .agent-room{min-height:0}
+body.agent-room-on .agent-room-feed{min-height:120px}
+.agent-room-actions{position:sticky;bottom:0;background:#fff;z-index:2}

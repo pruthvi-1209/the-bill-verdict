@@ -599,3 +599,45 @@ test("Ask is Chat with Maya; gate/landing visibility and feed dedupe", () => {
   assert.match(css, /questions-gate #assistant-status\{display:none\}/);
   assert.match(css, /from-front \.chat-details p\{color:rgba\(255,255,255,\.88\)\}/);
 });
+
+test("daily quota stops rotation; Workers AI binding is zero-spend fallback", async () => {
+  const { onRequestPost, isDailyQuotaError, workersAiFallback, WORKERS_AI_MODEL } =
+    await import("../functions/api/llm/chat/completions.js");
+  assert.equal(isDailyQuotaError(429, "free-models-per-day limit"), true);
+  assert.equal(isDailyQuotaError(429, "rate limited"), false);
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response('{"error":"free-models-per-day"}', { status: 429 }); };
+  const post = (env) => onRequestPost({
+    request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+      method: "POST", body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "user", content: "hi" }],
+        tools: [{ type: "function", function: { name: "bill_desk", description: "x", parameters: { type: "object", properties: { request: { type: "string" } } } } }] }),
+    }), env });
+  try {
+    const res = await post({ OPENROUTER_API_KEY: "test-key-not-real" });
+    assert.equal(res.status, 429);
+    assert.equal(calls, 1); // no rotation burn on shared daily quota
+    assert.match(await res.text(), /daily quota used up/);
+    // With AI binding, quota falls back to Workers AI tool call SSE.
+    const env = { OPENROUTER_API_KEY: "test-key-not-real",
+      AI: { run: async (model, input) => { assert.equal(model, WORKERS_AI_MODEL);
+        assert.equal(input.tools[0].name, "bill_desk");
+        return { tool_calls: [{ name: "bill_desk", arguments: { request: "check" } }] }; } } };
+    const cf = await post(env);
+    assert.equal(cf.status, 200);
+    assert.match(await cf.text(), /bill_desk/);
+    assert.equal(await workersAiFallback({}, { messages: [] }), null);
+  } finally { globalThis.fetch = originalFetch; }
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /quotaExhausted/);
+  assert.match(app, /Free AI quota used up today/);
+  assert.match(app, /data-q-byok/);
+  assert.match(app, /"fail-once"/); // one limit bubble per run
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /body\.agent-room-on \.sharpen\{flex:0 0 auto;max-height:34dvh/);
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /team-member-role">Manager</);
+  assert.match(html, /team-member-role">Rights</);
+  const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(wrangler, /\[ai\]\nbinding = "AI"/);
+});

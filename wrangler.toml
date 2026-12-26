@@ -2,3 +2,6 @@ name = "the-bill-verdict"
 compatibility_date = "2026-12-26"
 pages_build_output_dir = "public"
 # Secret (never commit a value): wrangler pages secret put OPENROUTER_API_KEY
+
+[ai]
+binding = "AI"

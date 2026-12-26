@@ -34,15 +34,66 @@ export function modelCandidates(requested) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+
+// Daily free quota (e.g. OpenRouter "free-models-per-day") will not heal by
+// rotating models — every candidate shares the same account quota. Detect it
+// and stop after one attempt instead of burning calls on every desk.
+export function isDailyQuotaError(status, text) {
+  return status === 429 && /free-models-per-day|per-day|daily|quota.*(exceeded|exhausted|used up)|rate limit exceeded.*day/i.test(text || "");
+}
+
+export const WORKERS_AI_MODEL = "@hf/nousresearch/hermes-2-pro-mistral-7b";
+
+// Zero-spend fallback: Cloudflare Workers AI through the Pages `AI` binding
+// (wrangler.toml [ai] binding = "AI"). No API key, no card; free daily
+// neuron allocation, errors instead of bills on the free plan. Only used
+// when the binding exists and OpenRouter free quota is exhausted/unavailable.
+export async function workersAiFallback(env, body) {
+  if (!env?.AI?.run) return null;
+  const tools = (body.tools || []).map((t) => {
+    const fn = t.function || t;
+    return { name: fn.name, description: fn.description || "", parameters: fn.parameters || { type: "object", properties: {} } };
+  }).filter((t) => t.name);
+  const messages = (body.messages || []).map((m) => ({
+    role: ["system", "user", "assistant"].includes(m.role) ? m.role : "user",
+    content: typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""),
+  }));
+  const result = await env.AI.run(WORKERS_AI_MODEL, {
+    messages,
+    ...(tools.length ? { tools } : {}),
+    max_tokens: Math.min(body.max_tokens || 700, 700),
+  });
+  const toolCalls = (result?.tool_calls || []).map((tc, i) => ({
+    index: i,
+    id: tc.id || `call_${i}`,
+    type: "function",
+    function: {
+      name: tc.function?.name || tc.name,
+      arguments: typeof (tc.function?.arguments ?? tc.arguments) === "string"
+        ? (tc.function?.arguments ?? tc.arguments)
+        : JSON.stringify(tc.function?.arguments ?? tc.arguments ?? {}),
+    },
+  })).filter((tc) => tc.function.name);
+  const delta = {};
+  if (result?.response) delta.content = String(result.response);
+  if (toolCalls.length) delta.tool_calls = toolCalls;
+  const chunk = { choices: [{ delta, finish_reason: toolCalls.length ? "tool_calls" : "stop" }] };
+  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream", "X-BillVerdict-Provider": "workers-ai-free" },
+  });
+}
+
 export async function onRequestPost({ request, env }) {
+  let body;
+  try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }
   if (!env.OPENROUTER_API_KEY) {
+    try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
     return new Response(
       "The free default model is not configured yet. Open AI model settings and add your own OpenRouter key; free models work with it.",
       { status: 503, headers: { "Content-Type": "text/plain" } },
     );
   }
-  let body;
-  try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }
   if (!ALLOWED(body.model)) {
     return new Response("Only free models run on the site default. Add your own key for other models.", {
       status: 403, headers: { "Content-Type": "text/plain" },
@@ -52,7 +103,7 @@ export async function onRequestPost({ request, env }) {
   const candidates = modelCandidates(body.model);
   let lastError = null;
   let firstRealError = null; // first non-404: more honest than a retired-model 404
-  for (let i = 0; i < candidates.length; i++) {
+  for (let i = 0; i < Math.min(candidates.length, 3); i++) { // max 3 upstream tries per model call
     if (i > 0) await sleep(Math.min(400 * i, 1600)); // brief backoff between free models
     let upstream;
     try {
@@ -64,7 +115,7 @@ export async function onRequestPost({ request, env }) {
           "HTTP-Referer": origin,
           "X-Title": "The Bill Verdict",
         },
-        body: JSON.stringify({ ...body, model: candidates[i], max_tokens: Math.min(body.max_tokens || 1200, 1200) }),
+        body: JSON.stringify({ ...body, model: candidates[i], max_tokens: Math.min(body.max_tokens || 700, 700) }),
       });
     } catch (error) {
       lastError = { status: 502, text: `Model provider unreachable: ${error?.message || error}` };
@@ -78,12 +129,21 @@ export async function onRequestPost({ request, env }) {
       });
     }
     const text = await upstream.text().catch(() => "");
+    if (isDailyQuotaError(upstream.status, text)) {
+      // Shared daily quota: rotating only burns calls. Try Workers AI, else
+      // return one honest quota error the UI can act on.
+      try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
+      return new Response(JSON.stringify({ error: { message: "Free AI daily quota used up (free-models-per-day). Code verdict still works; add your own key in Model settings or try tomorrow." } }), {
+        status: 429, headers: { "Content-Type": "application/json", "X-BillVerdict-Quota": "daily" },
+      });
+    }
     lastError = { status: upstream.status, text };
     if (upstream.status !== 404) firstRealError ??= lastError;
     // Only rotate on rate-limit / provider / model-gone errors. A 400 means
     // our request is wrong; rotating would just repeat it.
     if (![404, 408, 409, 425, 429, 500, 502, 503, 504].includes(upstream.status)) break;
   }
+  try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
   const report = firstRealError || lastError;
   return new Response(report?.text || "Free models are busy right now. Try again, or add your own OpenRouter key.", {
     status: report?.status || 429,

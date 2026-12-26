@@ -12,7 +12,7 @@ export class App {
     workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
     consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
     gateActive: false, gateTotal: 0, gateSeen: {}, fallbackChosen: false, agentTurnEnded: false,
-    policyDeclined: false, billFingerprint: "", runStartedAt: 0,
+    policyDeclined: false, billFingerprint: "", runStartedAt: 0, quotaExhausted: false,
   };
 
   static page = {
@@ -264,6 +264,8 @@ ${App.state.claimMailsText}`);
     document.body.classList.add("questions-gate");
     App.state.gateActive = true;
     App.state.dismissedQuestions.retry = false;
+    App.state.quotaExhausted = false;
+    document.querySelector(".sharpen")?.removeAttribute("open");
     App.syncGate();
     const room = document.querySelector(".agent-room");
     const roomFeed = document.querySelector("#agent-room-feed");
@@ -322,8 +324,8 @@ ${App.state.claimMailsText}`);
     };
     const addFeed = (item, extra = {}) => {
       if (!item || run !== App.state.workRun) return;
-      const sig = `${item.key}|${item.kind || ""}|${item.to || ""}|${item.text}`;
-      if (seenFeed.has(sig)) return; // duplicate assignment/report events
+      const sig = item.kind === "fail" ? "fail-once" : `${item.key}|${item.kind || ""}|${item.to || ""}|${item.text}`;
+      if (seenFeed.has(sig)) return; // duplicate assignment/report/limit events: one fail bubble per run
       seenFeed.add(sig);
       if (item.key === "front" && frontLine) frontLine.textContent = item.text;
       if (!roomFeed) return;
@@ -379,6 +381,7 @@ ${App.state.claimMailsText}`);
     if (desks.policy.state === "declined") paintDesk("policy");
     syncTeam();
     const handleEvent = (event) => {
+      if (/free-models-per-day|daily quota|quota used up/i.test(`${event.error || ""} ${event.resultPreview || ""}`)) App.state.quotaExhausted = true;
       const { key, feed: item } = applyAgentEvent(desks, event);
       if (key && key !== "front") paintDesk(key);
       // Evidence chips ride on the desk's own report bubble, from the same
@@ -467,11 +470,12 @@ ${App.state.claimMailsText}`);
           };
           const turn = (async () => {
             try { await runTurn(null); } catch (error) {
-              if (!missingDesks(desks).length) throw error;
+              if (/free-models-per-day|daily quota|quota used up/i.test(String(error?.message || error))) App.state.quotaExhausted = true;
+              if (App.state.quotaExhausted || !missingDesks(desks).length) throw error;
               addFeed({ who: "Maya · Manager (Front Desk)", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks);
-            if (missing.length && !skipped && Date.now() - started < 50000) {
+            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started < 50000) { // daily quota: retrying only burns calls
               addFeed({ who: "Maya · Manager (Front Desk)", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
@@ -506,6 +510,7 @@ ${App.state.claimMailsText}`);
     if (outcome.status === "skipped") {
       for (const d of Object.values(desks)) if (["waiting", "working", "consent"].includes(d.state)) d.state = "skipped";
     }
+    if (/free-models-per-day|daily quota|quota used up/i.test(outcome.error || "")) App.state.quotaExhausted = true;
     outcome = { ...outcome, status: resolveOutcome(desks, outcome.status) };
     App.state.agentTurnEnded = true;
     if (!App.state.agentRunning || outcome.status === "completed") App.state.agentRunning = false;
@@ -663,10 +668,15 @@ ${App.state.claimMailsText}`);
         body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
           <button type="button" data-q-dismiss="approval">Not now</button></div>` });
       if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded) {
-        cards.push({ id: "retry", title: "Agents didn't finish. Retry?",
-          why: App.esc(App.state.agentOutcome),
-          body: `<div class="q-actions"><button type="button" class="cta" data-q-retry>Retry failed desks</button>
-            <button type="button" data-q-dismiss="retry">Keep code verdict</button></div>` });
+        cards.push(App.state.quotaExhausted
+          ? { id: "retry", title: "Free AI quota used up today",
+              why: "The shared free-model daily quota is exhausted, so Maya and the desks cannot run right now — retrying would not help. The code verdict below is exact. Add your own free key in Model settings, or try again tomorrow.",
+              body: `<div class="q-actions"><button type="button" class="cta" data-q-byok>Add your own key</button>
+                <button type="button" data-q-dismiss="retry">Keep code verdict</button></div>` }
+          : { id: "retry", title: "Agents didn't finish. Retry?",
+              why: App.esc(App.state.agentOutcome),
+              body: `<div class="q-actions"><button type="button" class="cta" data-q-retry>Retry failed desks</button>
+                <button type="button" data-q-dismiss="retry">Keep code verdict</button></div>` });
       }
     }
     const receipt = App.state.consentReceipt ? `<p class="q-receipt">✓ ${App.esc(App.state.consentReceipt)}</p>` : "";
@@ -734,6 +744,16 @@ ${App.state.claimMailsText}`);
       App.state.activeTab = "Action"; App.render();
       if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
       document.querySelector("#grievance")?.focus();
+    };
+    const byok = host.querySelector("[data-q-byok]");
+    if (byok) byok.onclick = () => {
+      App.state.dismissedQuestions.retry = true;
+      App.state.fallbackChosen = true;
+      App.maybeReveal();
+      document.body.classList.remove("assistant-hidden");
+      const settings = document.querySelector(".assistant-settings");
+      if (settings) { settings.open = true; settings.scrollIntoView({ block: "center" }); }
+      document.querySelector(".ns-settings")?.setAttribute("open", "");
     };
     const retry = host.querySelector("[data-q-retry]");
     if (retry) retry.onclick = async () => {
