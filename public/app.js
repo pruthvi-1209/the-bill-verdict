@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome } from "./agent-orchestration.js";
+import { DESKS, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -13,19 +13,43 @@ export class App {
   };
 
   static page = {
+    // Compact summary for agents: evidence + numbers, no category/savings/
+    // document prose. Keeps each desk's model call small and fast.
+    auditSummary() {
+      const a = App.state.audit;
+      if (!a) return null;
+      const ins = a.insurance || {};
+      return {
+        lines: a.lines?.length, computedTotal: a.computedTotal, statedTotal: a.statedTotal,
+        questionable: a.questionable, confidence: a.confidence, hospitalEmail: a.hospitalEmail || null,
+        findings: (a.findings || []).map((f) => ({
+          kind: f.kind, verdict: f.verdict, amount: f.amount,
+          lineIds: f.lineIds?.length > 3 ? `${f.lineIds[0]}-${f.lineIds[f.lineIds.length - 1]}` : f.lineIds,
+          title: f.title,
+        })),
+        insurance: {
+          expectedPayout: ins.expectedPayout, pocket: ins.pocket,
+          remainingSumInsured: ins.remainingSumInsured, roomExcess: ins.roomExcess,
+          consumables: ins.consumables, coPay: ins.coPay,
+        },
+        policy: a.policy ? {
+          sumInsured: a.policy.sumInsured, roomRentLimitPerDay: a.policy.roomRentLimitPerDay,
+          coPayPercent: a.policy.coPayPercent, consumablesCovered: a.policy.consumablesCovered,
+          previousClaimsTotal: a.policy.previousClaimsTotal || 0,
+        } : null,
+        claimMailsPaid: (a.policy?.claimMails || []).map((c) => ({ id: c.id, amount: c.amount })),
+        claimMailsIgnored: (a.policy?.claimMailsIgnored || []).map((m) => ({ id: m.id, reason: m.reason })),
+        documentsMissing: (a.documents || []).filter((d) => d.status !== "have").map((d) => d.name || d.label || d.id),
+        documentsReady: `${(a.documents || []).filter((d) => d.status === "have").length}/${(a.documents || []).length}`,
+      };
+    },
     getState() {
       const s = App.state;
       return {
-        version: s.version, hasBill: !!s.billText, hasPolicy: !!s.policy, claimMails: s.claimMails,
-        audit: s.audit ? {
-          computedTotal: s.audit.computedTotal, statedTotal: s.audit.statedTotal,
-          questionable: s.audit.questionable, confidence: s.audit.confidence,
-          findings: s.audit.findings, categories: s.audit.categories,
-          insurance: s.audit.insurance, documents: s.audit.documents,
-          hospitalEmail: s.audit.hospitalEmail, savings: s.audit.savings,
-        } : null,
-        notes: s.notes, flags: s.flags, grievanceReady: !!s.grievance,
-        sampleData: true,
+        version: s.version, hasBill: !!s.billText, hasPolicy: !!s.policy,
+        audit: App.page.auditSummary(),
+        notesCount: Object.keys(s.notes).length, flagsCount: Object.keys(s.flags).length,
+        grievanceReady: !!s.grievance, sampleData: true,
       };
     },
     parseBill(args = {}) {
@@ -41,7 +65,7 @@ ${App.state.claimMailsText}`);
       const mergedPolicy = { ...extractedPolicy, ...suppliedPolicy };
       if (Object.keys(mergedPolicy).length) App.state.policy = mergedPolicy;
       App.state.version++;
-      return { ok: true, version: App.state.version, lineCount: parsed.lines.length, statedTotal: parsed.statedTotal, hospitalEmail: parsed.hospitalEmail, policy: App.state.policy, claimMails: App.state.claimMails, unclearLines: parsed.lines.filter((l) => l.unclear) };
+      return { ok: true, version: App.state.version, lineCount: parsed.lines.length, statedTotal: parsed.statedTotal, hospitalEmail: parsed.hospitalEmail, policy: App.state.policy, claimMails: App.state.claimMails, unclearLines: parsed.lines.filter((l) => l.unclear).map((l) => ({ id: l.id, label: l.label, amount: l.amount })) };
     },
     runAudit() {
       if (!App.state.billText) return { ok: false, reason: "No bill yet. Paste a bill or load the sample bill first." };
@@ -49,7 +73,7 @@ ${App.state.claimMailsText}`);
       App.state.audit = audit;
       App.state.version++;
       if (typeof document !== "undefined" && !App.state.suppressRender) App.render();
-      return { ok: true, version: App.state.version, ...App.page.getState().audit };
+      return { ok: true, version: App.state.version, ...App.page.auditSummary() };
     },
     explainTerm(args = {}) {
       const key = String(args.term || "").toLowerCase();
@@ -63,7 +87,7 @@ ${App.state.claimMailsText}`);
       App.state.grievance = draftGrievance(App.state.audit, notes);
       App.state.version++;
       if (typeof document !== "undefined") App.render();
-      return { ok: true, version: App.state.version, draft: App.state.grievance, hospitalEmail: App.state.audit.hospitalEmail };
+      return { ok: true, version: App.state.version, draftReady: true, draftShownOnPage: "Action tab", questionable: App.state.audit.questionable, hospitalEmail: App.state.audit.hospitalEmail || null, approvalRequired: true, note: "Exact letter is on the Action tab for visitor approval. Nothing sent." };
     },
     checkSendGrievance(args = {}) {
       const email = String(args.hospitalEmail || App.state.audit?.hospitalEmail || "").trim();
@@ -223,11 +247,24 @@ ${App.state.claimMailsText}`);
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
 
+    // Left rail becomes the Agent Room: same real events, bot-to-bot feed.
+    document.body.classList.add("agent-room-on");
+    const room = document.querySelector(".agent-room");
+    const roomFeed = document.querySelector("#agent-room-feed");
+    const roomStatus = document.querySelector("#agent-room-status");
+    const roomElapsed = document.querySelector("#agent-room-elapsed");
+    if (room) room.hidden = false;
+    if (roomFeed) roomFeed.innerHTML = "";
+    if (roomStatus) roomStatus.textContent = "Real agents working — messages below are live events.";
     const feed = out.querySelector(".work-feed");
     const frontLine = out.querySelector("#work-front");
     const elapsedEl = out.querySelector("#work-elapsed");
     const timer = setInterval(() => {
-      if (elapsedEl && run === App.state.workRun) elapsedEl.textContent = `${Math.floor((Date.now() - started) / 1000)}s`;
+      if (run === App.state.workRun) {
+        const secs = `${Math.floor((Date.now() - started) / 1000)}s`;
+        if (elapsedEl) elapsedEl.textContent = secs;
+        if (roomElapsed) roomElapsed.textContent = secs;
+      }
     }, 500);
     const addFeed = (item) => {
       if (!item || run !== App.state.workRun) return;
@@ -236,6 +273,20 @@ ${App.state.claimMailsText}`);
       feed.appendChild(li);
       feed.scrollTop = feed.scrollHeight;
       if (item.who === "Front desk" && frontLine) frontLine.textContent = item.text;
+      // Agent Room message: derived only from this real event/feed item.
+      if (roomFeed) {
+        const tool = (item.text.match(/website_[a-z_]+/) || [])[0] || "";
+        const delegated = item.text.match(/^Delegated to (.+)\.$/);
+        const who = delegated ? `Front → ${delegated[1]}` : item.who;
+        const initial = (delegated ? "F" : item.who[0] || "•").toUpperCase();
+        const msg = document.createElement("li");
+        msg.className = "room-msg";
+        msg.innerHTML = `<span class="room-avatar" aria-hidden="true">${App.esc(initial)}</span>
+          <div><p class="room-meta"><strong>${App.esc(who)}</strong><span>${Math.floor((Date.now() - started) / 1000)}s</span>${tool ? `<code>${App.esc(tool)}</code>` : ""}</p>
+          <p class="room-text">${App.esc(delegated ? "Please check your part and report with evidence." : item.text)}</p></div>`;
+        roomFeed.appendChild(msg);
+        roomFeed.scrollTop = roomFeed.scrollHeight;
+      }
     };
     const paintDesk = (key) => {
       const d = desks[key];
@@ -318,11 +369,12 @@ ${App.state.claimMailsText}`);
           lockChat(true);
           App.state.agentRunning = true;
           App.state.suppressRender = true;
-          const prompt = orchestrationPrompt({
-            mode: context.mode, sample: context.sample,
-            claimMailCount: (a.policy.claimMails?.length || 0) + (a.policy.claimMailsIgnored?.length || 0),
-          });
-          const turn = (async () => {
+          const claimMailCount = (a.policy.claimMails?.length || 0) + (a.policy.claimMailsIgnored?.length || 0);
+          // One parallel delegation turn; if desks are missing/failed and time
+          // remains, exactly one retry turn for those desks only. Real events
+          // drive the same cards throughout. Overall budget 75s.
+          const runTurn = async (only) => {
+            const prompt = orchestrationPrompt({ mode: context.mode, sample: context.sample, claimMailCount, only });
             let result = null;
             for await (const event of engine.streamTurn(prompt)) {
               handleEvent(event);
@@ -331,6 +383,18 @@ ${App.state.claimMailsText}`);
             }
             if (!result) throw new Error("agent turn ended without a result");
             return result;
+          };
+          const turn = (async () => {
+            try { await runTurn(null); } catch (error) {
+              if (!missingDesks(desks).length) throw error;
+              addFeed({ who: "Front desk", text: "First turn failed; retrying missing desks once." });
+            }
+            const missing = missingDesks(desks);
+            if (missing.length && !skipped && Date.now() - started < 50000) {
+              addFeed({ who: "Front desk", text: `Retrying ${missing.join(", ")} desk(s) once…` });
+              for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
+              await runTurn(missing);
+            }
           })();
           // Keep consuming after skip/timeout so history/busy state settle and
           // tool renders stay suppressed; the verdict is already revealed.
@@ -342,7 +406,7 @@ ${App.state.claimMailsText}`);
           const raced = await Promise.race([
             turn.then(() => "completed", (error) => ({ error })),
             skipPromise,
-            new Promise((resolve) => setTimeout(() => resolve("timeout"), 100000)),
+            new Promise((resolve) => setTimeout(() => resolve("timeout"), 75000)),
           ]);
           if (raced === "completed") outcome = { status: "completed" };
           else if (raced === "skipped") outcome = { status: "skipped" };
@@ -363,6 +427,7 @@ ${App.state.claimMailsText}`);
     }
     App.state.deskStates = desks;
     App.state.agentOutcome = agentOutcome(desks, { ...outcome, elapsedMs: Date.now() - started });
+    if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Audit trail — New bill restores the start screen.`;
     return outcome;
   }
 
@@ -486,9 +551,11 @@ ${App.state.claimMailsText}`);
         <h3 class="fold-h">Grievance</h3>
         <label>Hospital email <input id="hospital-email" type="email" value="${App.esc(a.hospitalEmail || "")}"></label>
         <textarea id="grievance" rows="9">${App.esc(App.state.grievance || "")}</textarea>
+        <div class="action-footer">
         <label class="approval-check"><input type="checkbox" id="grievance-approved"> I approve this exact letter.</label>
         <div class="row"><button id="draft-btn">Redraft</button>
         <button id="send-btn" class="cta" disabled>Open my mail app</button></div>
+        </div>
         ${mailto ? `<p><a href="${mailto}">Open draft ›</a></p>` : ""}
         <details class="fold"><summary>If they don’t fix it</summary>
         <ol class="escalation"><li><strong>1 Hospital</strong></li><li><strong>2 Insurer</strong></li><li><strong>3 IRDAI Bima Bharosa</strong></li><li><strong>4 Ombudsman</strong></li></ol>
@@ -679,6 +746,17 @@ ${App.state.claimMailsText}`);
       return true;
     };
 
+    document.querySelector("#room-sample-btn")?.addEventListener("click", () => document.querySelector("#sample-btn")?.click());
+    document.querySelector("#new-bill-btn")?.addEventListener("click", () => {
+      document.body.classList.remove("agent-room-on");
+      const room = document.querySelector(".agent-room");
+      if (room) room.hidden = true;
+      const result = document.querySelector("#result");
+      if (result) result.innerHTML = "";
+      App.state.activeTab = "Findings";
+      setBillStatus("PDF stays in your browser.");
+      App.setView("check");
+    });
     document.querySelector("#sample-btn").onclick = async () => {
       setBillStatus("Fetching sample bill + claim mails…");
       const [billText, claimText] = await Promise.all([

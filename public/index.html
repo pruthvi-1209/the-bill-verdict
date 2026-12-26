@@ -22,6 +22,7 @@
 <main class="app-shell">
   <aside class="rail" data-mobile-view="check" aria-labelledby="check-heading">
     <div class="rail-scroll">
+      <div class="rail-hero">
       <p class="eyebrow">Hospital bill + insurance</p>
       <h1 id="check-heading">Know before<br>you pay.</h1>
       <p class="hero-sub">Upload the bill. Get the verdict.</p>
@@ -35,6 +36,20 @@
       <div class="desk-dots" aria-label="Four desks">
         <span><i></i>Bill</span><span><i></i>Policy</span><span><i></i>Claim</span><span><i></i>Rights</span>
       </div>
+      </div>
+      <section class="agent-room" aria-label="Agent room" hidden>
+        <div class="agent-room-head">
+          <div><p class="eyebrow">Agent room · live</p><h2>Desks talking.</h2>
+          <p id="agent-room-status" role="status">Starting…</p></div>
+          <span id="agent-room-elapsed" class="work-elapsed">0s</span>
+        </div>
+        <ol id="agent-room-feed" class="agent-room-feed" aria-live="polite"></ol>
+        <div class="agent-room-actions">
+          <button type="button" id="new-bill-btn" class="secondary-pill">New bill</button>
+          <label class="room-upload" for="bill-file">Upload new</label>
+          <button type="button" id="room-sample-btn" class="text-link">Sample ›</button>
+        </div>
+      </section>
 
       <details class="sharpen">
         <summary>+ Sharpen verdict</summary>

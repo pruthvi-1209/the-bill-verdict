@@ -163,23 +163,31 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
   }
 }
 
-export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCount = 0 } = {}) {
-  const order = mode === "claim-mails"
-    ? "claim_desk first, then policy_desk partner, then bill_desk, then rights_desk"
-    : "bill_desk, then policy_desk partner, then claim_desk, then rights_desk";
-  const focus = mode === "claim-mails"
-    ? `Claim mails were just rescanned by code (${claimMailCount} mail(s) in page state). Claim Desk must report paid vs ignored mails from tool evidence.`
-    : "A bill was just loaded on the page.";
+const DESK_REQUESTS = {
+  bill: 'bill_desk {"request":"[ORCHESTRATE] Bill already loaded. Call website_run_audit once. Reply max 35 words: lines, total, questionable charges with line numbers."}',
+  policy: 'policy_desk partner {"request":"Room limit, co-pay, previous claims: how do they cut payout? Aggregate only."}',
+  claim: 'claim_desk {"request":"[ORCHESTRATE] Call website_run_audit once. Reply max 35 words: payout, pocket, deductions, remaining cover, claim-mail paid/ignored, missing documents."}',
+  rights: 'rights_desk {"request":"[ORCHESTRATE] Call website_draft_grievance once, never send. Reply max 35 words: draft ready, approval required."}',
+};
+
+export function missingDesks(desks) {
+  return DESKS.filter((d) => ["waiting", "failed"].includes(desks[d.key].state)).map((d) => d.key);
+}
+
+export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCount = 0, only = null } = {}) {
+  const all = mode === "claim-mails" ? ["claim", "bill", "policy", "rights"] : ["bill", "policy", "claim", "rights"];
+  const keys = only?.length ? all.filter((k) => only.includes(k)) : all;
+  const retry = Boolean(only?.length);
   return [
-    "[ORCHESTRATE] Real desk run. The bill, policy terms and claim mails are ALREADY loaded in page state.",
-    focus,
-    `Front desk: delegate exactly once each, in this order: ${order}. Do not answer from memory and do not paste the bill or mails.`,
-    "bill_desk: call website_run_audit, report questionable charges with bill line numbers.",
-    "policy_desk partner: aggregate request under 140 characters only, no names/emails/policy numbers; ask how room limit, co-pay, previous claims affect payout. If declined, say so and use local maths.",
-    "claim_desk: call website_get_audit_state and website_run_audit; report payout, deductions, remaining cover, documents, and claim-mail paid/ignored outcomes.",
-    "rights_desk: call website_draft_grievance only; NEVER website_send_grievance in this run. Report that approval is required.",
-    "Each desk: max 45 words, numbers only from tool results. Front desk final: max 70 words, questionable/payout/pocket/confidence from tools, name any desk that failed or was declined.",
-    sample ? "This is sample data; label it sample." : "",
+    retry
+      ? "[ORCHESTRATE-RETRY] Some desks did not finish. Bill/policy/claim mails are ALREADY in page state."
+      : "[ORCHESTRATE] Real desk run. Bill, policy terms and claim mails are ALREADY loaded in page state.",
+    mode === "claim-mails" && !retry ? `Claim mails rescanned by code (${claimMailCount} in page state); Claim Desk reports paid vs ignored from tool evidence.` : "",
+    `Front desk: your FIRST response must be exactly ${keys.length} parallel tool call(s) in ONE batch, no text before them, no website_* tools yourself:`,
+    ...keys.map((k) => `- ${DESK_REQUESTS[k]}`),
+    "Policy partner request stays under 140 characters, aggregate only, no names/emails/policy numbers. If declined/failed, continue and name it.",
+    "After results: final max 50 words, numbers only from desk/tool results, name any desk that failed or was declined.",
+    sample ? "Sample data; label it sample." : "",
   ].filter(Boolean).join("\n");
 }
 

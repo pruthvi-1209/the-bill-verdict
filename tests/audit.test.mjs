@@ -204,14 +204,71 @@ test("real agent events drive desk state; no staged completion", async () => {
   assert.match(agentOutcome(desks, { status: "skipped" }), /skipped by you/);
 });
 
-test("orchestration prompt delegates all desks without bill text", async () => {
-  const { orchestrationPrompt } = await import("../public/agent-orchestration.js");
+test("orchestration prompt forces one parallel batch without bill text", async () => {
+  const { orchestrationPrompt, missingDesks, initialDeskState } = await import("../public/agent-orchestration.js");
   const prompt = orchestrationPrompt({ mode: "claim-mails", sample: true, claimMailCount: 5 });
   assert.match(prompt, /\[ORCHESTRATE\]/);
-  assert.match(prompt, /claim_desk first, then policy_desk partner, then bill_desk, then rights_desk/);
-  assert.match(prompt, /website_run_audit/);
-  assert.match(prompt, /website_get_audit_state/);
-  assert.match(prompt, /website_draft_grievance only; NEVER website_send_grievance/);
+  assert.match(prompt, /exactly 4 parallel tool call\(s\) in ONE batch, no text before them, no website_\* tools yourself/);
+  for (const desk of ["bill_desk", "policy_desk partner", "claim_desk", "rights_desk"]) assert.match(prompt, new RegExp(desk));
+  assert.match(prompt, /website_run_audit once/);
+  assert.match(prompt, /website_draft_grievance once, never send/);
   assert.match(prompt, /under 140 characters/);
-  assert.doesNotMatch(prompt, /MISC-4471|Aarogya|CLM-2025/); // no bill/mail contents in prompt
+  assert.doesNotMatch(prompt, /MISC-4471|Aarogya|CLM-2025/);
+  // Retry prompt names only missing desks.
+  const desks = initialDeskState();
+  desks.claim.state = "done"; desks.policy.state = "declined";
+  assert.deepEqual(missingDesks(desks), ["bill", "rights"]);
+  const retry = orchestrationPrompt({ only: missingDesks(desks) });
+  assert.match(retry, /ORCHESTRATE-RETRY/);
+  assert.match(retry, /exactly 2 parallel/);
+  assert.doesNotMatch(retry, /claim_desk \{/);
+});
+
+test("front desk has no website tools; desks keep theirs", () => {
+  const net = JSON.parse(readFileSync(new URL("../public/bill_verdict.network.json", import.meta.url), "utf8"));
+  const front = net.tools.find((t) => t.name === "bill_verdict_assistant");
+  assert.ok(front.tools.every((t) => !t.startsWith("website_")));
+  assert.deepEqual(front.tools.slice(0, 3), ["bill_desk", "claim_desk", "rights_desk"]);
+  const hocon = readFileSync(new URL("../public/bill_verdict.hocon", import.meta.url), "utf8");
+  assert.doesNotMatch(hocon, /policy_desk", "website_/);
+});
+
+test("agent tool summaries are compact but keep evidence and numbers", async () => {
+  const { App } = await import("../public/app.js");
+  const billText = readFileSync(new URL("../public/sample-realistic-bill.txt", import.meta.url), "utf8");
+  const claimText = readFileSync(new URL("../public/sample-claim-mails.txt", import.meta.url), "utf8");
+  App.page.parseBill({ billText, claimMailsText: claimText });
+  const audit = App.page.runAudit();
+  assert.equal(audit.questionable, 23194);
+  assert.equal(audit.insurance.expectedPayout, 105000);
+  assert.ok(audit.findings.some((f) => f.kind === "duplicate" && f.lineIds.join() === "8,9"));
+  assert.equal(audit.claimMailsPaid.length, 2);
+  assert.equal(audit.claimMailsIgnored.length, 3);
+  assert.ok(JSON.stringify(audit).length < 2000, "audit summary stays compact");
+  const draft = App.page.draftGrievance();
+  assert.equal(draft.draftReady, true);
+  assert.equal(draft.approvalRequired, true);
+  assert.ok(!("draft" in draft), "full letter not sent to model");
+});
+
+test("Action panel scrolls and approval footer stays reachable", () => {
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.tab-panel\{[^}]*overflow-y:auto/);
+  assert.match(css, /\.tab-panel\{[^}]*min-height:0/);
+  assert.match(css, /\.action-footer\{position:sticky;bottom:0/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /class="action-footer">[\s\S]*grievance-approved[\s\S]*send-btn/);
+});
+
+test("agent room reuses rail with real-event feed and new-bill restore", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /class="agent-room"/);
+  assert.match(html, /id="agent-room-feed"/);
+  assert.match(html, /id="new-bill-btn"/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /body\.agent-room-on \.rail-hero\{display:none\}/);
+  assert.match(css, /\.agent-room-feed\{[^}]*overflow-y:auto/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /classList\.add\("agent-room-on"\)/);
+  assert.match(app, /Front →/);
 });

@@ -4,8 +4,8 @@ export const SAMPLE_RULES = {
   roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false, sumInsured: 500000,
   waitingPeriod: "Check the policy schedule; pre-existing disease waiting periods vary by policy.",
   exclusions: ["Consumables in this sample policy", "Charges above room rent limit", "Non-medical items"],
-  previousClaims: "Remaining sum insured falls by claims already paid in the policy year; no-claim bonus can be lost after a claim. Validate from settlement letters or, in future, Bima Sugam / Public Insurance Registry with consent.",
-  roadmap: "Roadmap, not live: IRDAI Bima Sugam and the proposed Public Insurance Registry aim to give one Bima Pehchaan ID for policies and claims history.",
+  previousClaims: "Remaining cover = sum insured minus claims already paid this policy year.",
+  roadmap: "Bima Sugam/PIR: roadmap, not live.",
 };
 export class App {
   static page = {

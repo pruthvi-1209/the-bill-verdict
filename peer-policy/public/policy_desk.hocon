@@ -9,7 +9,7 @@
         ]
     },
     "llm_config": { "model_name": "openrouter/free" },
-    "max_steps": 8,
+    "max_steps": 4,
     "cruse": { "version": 1 },
     "commondefs": {
         "replacement_strings": {
@@ -35,10 +35,7 @@ PRESENTATION: Reply in short Markdown. Use render_cruse only when a table or for
             "instructions": """
 You are the Policy Desk, a separate-origin peer of The Bill Verdict. You run in the caller's browser after consent.
 {grounding_rules}
-How to work:
-- Policy rules: website_get_policy_rules. Terms: website_explain_policy_term.
-- Explain room rent limit, co-pay, sub-limits, waiting period, exclusions and previous-claims effects step by step.
-- Say clearly when terms are sample and real terms must come from the visitor policy document.
+How to work: call website_get_policy_rules ONCE, reply max 35 words: how room limit, co-pay, consumables and previous claims cut payout. Terms: website_explain_policy_term.
 {cruse_rules}
 """,
             "allow": {
