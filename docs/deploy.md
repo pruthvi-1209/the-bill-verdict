@@ -7,6 +7,7 @@ Cloudflare Pages → Create project → connect the GitHub repo (or direct uploa
 - Build command: none. Build output directory: `peer-policy/public`
 - Project name `the-bill-verdict-policy` gives https://the-bill-verdict-policy.pages.dev
 - Check: https://the-bill-verdict-policy.pages.dev/agent-manifest.json and /policy_desk.network.json load with `Access-Control-Allow-Origin: *`.
+- CRITICAL: the peer manifest must publish network `policy_desk`. If it shows `bill_verdict`, the Pages project output directory is wrong (serving main `public/`): Cloudflare Dashboard → Workers & Pages → `the-bill-verdict-policy` → Settings → Build → Build output directory = `peer-policy/public` → Save → Deployments → Retry deployment (latest main). Re-check the manifest before testing consent.
 
 ## 2. Main site: the-bill-verdict
 - Build output directory: `public`
@@ -30,4 +31,4 @@ Alternatives with the same shape: Netlify (publish `public`, functions adapted) 
 static files only (no /api/llm proxy there, so BYOK-only default). Cloudflare Pages is the zero-spend fit.
 
 
-Inference fallback: when OpenRouter free daily quota is exhausted, the Pages Function tries Gemini free Flash-Lite (`gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`) via the OpenAI-compatible endpoint using the server secret `GEMINI_API_KEY` only, then Cloudflare Workers AI if the `AI` binding is present. Do not link a billing account to the Gemini project — free tier only, so quota errors instead of charges. Privacy: Google may use free-tier prompts/outputs to improve its products; the site sends audit summaries and tool results, not the raw bill file.
+Inference: Gemini free Flash-Lite is primary (network model_name); OpenRouter free is fallback. The Pages Function tries Gemini free Flash-Lite (`gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`) via the OpenAI-compatible endpoint using the server secret `GEMINI_API_KEY` only, then Cloudflare Workers AI if the `AI` binding is present. Do not link a billing account to the Gemini project — free tier only, so quota errors instead of charges. Privacy: Google may use free-tier prompts/outputs to improve its products; the site sends audit summaries and tool results, not the raw bill file.

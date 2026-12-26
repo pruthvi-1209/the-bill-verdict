@@ -733,3 +733,47 @@ test("bot state animations: listening/working/talking/done/failed/declined from 
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.equal((html.match(/data-bot-state="listening"/g) || []).length, 12);
 });
+
+test("live defects: peer name, terminal desks, verdict guard, Gemini primary, avatar containment", async () => {
+  const peer = JSON.parse(readFileSync(new URL("../peer-policy/public/agent-manifest.json", import.meta.url), "utf8"));
+  assert.equal(peer.networks[0].name, "policy_desk"); // live peer must not serve main manifest
+  const deploy = readFileSync(new URL("../docs/deploy.md", import.meta.url), "utf8");
+  assert.match(deploy, /Build output directory = `peer-policy\/public`/);
+  const { initialDeskState, settleDeskStates, applyAgentEvent } = await import("../public/agent-orchestration.js");
+  const desks = initialDeskState();
+  desks.policy.state = "working"; desks.claim.state = "working";
+  settleDeskStates(desks, "timeout");
+  assert.equal(desks.policy.state, "failed"); // never stuck working
+  assert.equal(desks.claim.state, "failed");
+  const d2 = initialDeskState();
+  applyAgentEvent(d2, { type: "tool.failed", tool: { name: "https://the-bill-verdict-policy.pages.dev/policy_desk" }, error: "No published network named 'policy_desk'" });
+  assert.equal(d2.policy.state, "failed");
+  // Verdict guard: chat parse/run must not overwrite revealed verdict with zero.
+  const { App } = await import("../public/app.js");
+  const sample = readFileSync(new URL("../public/sample-realistic-bill.txt", import.meta.url), "utf8");
+  App.state.agentRunning = false; App.state.billText = sample;
+  App.state.policy = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false, previousClaimsTotal: 395000, previousClaimsDeclared: true };
+  const first = App.page.runAudit();
+  assert.ok(first.computedTotal > 0);
+  const badParse = App.page.parseBill({ billText: "Why is part of my bill questionable? Show evidence please." });
+  assert.equal(badParse.ok, false);
+  assert.equal(App.state.audit.computedTotal, first.computedTotal);
+  App.state.billText = "Why is this questionable?";
+  const preserved = App.page.runAudit();
+  assert.equal(preserved.preserved, true);
+  assert.equal(App.state.audit.computedTotal, first.computedTotal);
+  // Gemini primary model + proxy timeout/provider honesty.
+  const network = JSON.parse(readFileSync(new URL("../public/bill_verdict.network.json", import.meta.url), "utf8"));
+  assert.equal(network.llm_config.model_name, "gemini-3.1-flash-lite");
+  const proxy = readFileSync(new URL("../functions/api/llm/chat/completions.js", import.meta.url), "utf8");
+  assert.match(proxy, /AbortSignal\.timeout\(15000\)/);
+  assert.match(proxy, /AbortSignal\.timeout\(12000\)/);
+  assert.match(proxy, /X-BillVerdict-Provider": "openrouter-free"/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /settleDeskStates\(desks, outcome\.status\)/);
+  assert.match(app, /resolve\("timeout"\), 55000/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.team-members li\{overflow:hidden\}/);
+  assert.match(css, /\.work-avatar\{overflow:hidden/);
+  assert.match(css, /\.manager-head-avatar\{width:38px;height:48px/);
+});

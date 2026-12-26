@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -58,6 +58,18 @@ export class App {
     parseBill(args = {}) {
       const text = String(args.billText || "").trim();
       if (text.length < 20) return { ok: false, reason: "Paste the hospital bill text first, or use the sample bill." };
+      // Guard: a chat tool call must never replace a revealed verdict with a
+      // question/short text parsed as an empty bill. Only a real itemised
+      // bill (>=3 charge lines, positive total) may replace it; the page's
+      // own upload/sample flow sets billText before calling this.
+      const existing = App.state.audit;
+      if (existing?.computedTotal > 0 && !App.state.agentRunning) {
+        const probe = parseBill(text);
+        const probeTotal = probe.lines.reduce((sum, l) => sum + (l.amount || 0), 0);
+        if (probe.lines.length < 3 || probeTotal <= 0) {
+          return { ok: false, reason: "That does not look like a new itemised bill, so the current verdict is unchanged. Answer from website_get_audit_state evidence.", audit: App.page.auditSummary() };
+        }
+      }
       App.state.billText = text;
       App.state.claimMailsText = String(args.claimMailsText || "");
       App.state.claimMails = App.state.claimMailsText ? parseClaimMails(App.state.claimMailsText) : null;
@@ -73,6 +85,12 @@ ${App.state.claimMailsText}`);
     runAudit() {
       if (!App.state.billText) return { ok: false, reason: "No bill yet. Paste a bill or load the sample bill first." };
       const audit = computeAudit(parseBill(App.state.billText), App.state.policy || {}, App.state.definitions);
+      // Guard: never overwrite a revealed verdict with an empty/zero audit
+      // (e.g. a chat desk re-running tools on a question, not a bill).
+      const existing = App.state.audit;
+      if (existing?.computedTotal > 0 && !(audit.computedTotal > 0) && !App.state.agentRunning) {
+        return { ok: true, version: App.state.version, preserved: true, note: "Current verdict preserved; empty audit ignored.", ...App.page.auditSummary() };
+      }
       App.state.audit = audit;
       App.state.version++;
       if (typeof document !== "undefined" && !App.state.suppressRender) App.render();
@@ -457,7 +475,7 @@ ${App.state.claimMailsText}`);
         addFeed({ who: "Manager", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
       } else {
         // Queue behind a chat turn the visitor already started.
-        const queueDeadline = Date.now() + 90000;
+        const queueDeadline = Date.now() + 30000;
         while (engine.isBusy?.() && !skipped && Date.now() < queueDeadline) {
           if (frontLine) frontLine.textContent = "Waiting for the current Ask turn to finish…";
           await Promise.race([new Promise((r) => setTimeout(r, 500)), skipPromise]);
@@ -492,7 +510,7 @@ ${App.state.claimMailsText}`);
               addFeed({ who: "Manager", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks);
-            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started < 50000) { // daily quota: retrying only burns calls
+            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started < 30000) { // daily quota: retrying only burns calls
               addFeed({ who: "Manager", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
@@ -508,7 +526,7 @@ ${App.state.claimMailsText}`);
           const raced = await Promise.race([
             turn.then(() => "completed", (error) => ({ error })),
             skipPromise,
-            new Promise((resolve) => setTimeout(() => resolve("timeout"), 75000)),
+            new Promise((resolve) => setTimeout(() => resolve("timeout"), 55000)),
           ]);
           if (raced === "completed") outcome = { status: "completed" };
           else if (raced === "skipped") outcome = { status: "skipped" };
@@ -524,9 +542,9 @@ ${App.state.claimMailsText}`);
       if (!App.state.agentRunning) { App.state.suppressRender = false; lockChat(false); }
     }
 
-    if (outcome.status === "skipped") {
-      for (const d of Object.values(desks)) if (["waiting", "working", "consent"].includes(d.state)) d.state = "skipped";
-    }
+    // No desk may stay "working" after the turn ends (peer failure/timeout).
+    settleDeskStates(desks, outcome.status);
+    for (const key of Object.keys(desks)) paintDesk(key);
     if (/free-models-per-day|daily quota|quota used up/i.test(outcome.error || "")) App.state.quotaExhausted = true;
     outcome = { ...outcome, status: resolveOutcome(desks, outcome.status) };
     App.state.agentTurnEnded = true;

@@ -275,7 +275,11 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
     case "tool.failed": {
       if (!desk) return { key, feed: { who: "Manager", key: "front", kind: "fail", tool: toolName, text: "That check hit a snag — carrying on with the rest." } };
       if (key === "policy" && desk.state === "declined") return { key, feed: null };
-      desk.action = "That check hit a snag — carrying on…";
+      // A failed delegation/peer call ends that desk — never leave it working.
+      if (deskKeyForAgent(toolName) === key) {
+        desk.state = "failed"; desk.endedAt = now;
+        desk.action = "Could not finish — local maths covers this part.";
+      } else desk.action = "That check hit a snag — carrying on…";
       desk.error = cleanPreview(event.error || event.resultPreview || "");
       return { key, feed: { who: desk.name, key, kind: "fail", tool: toolName, detail: desk.error, text: "That check hit a snag — carrying on with what I have." } };
     }
@@ -317,6 +321,20 @@ const DESK_REQUESTS = {
   claim: 'claim_desk {"request":"[ORCHESTRATE] Call website_run_audit once. Reply max 35 words: payout, pocket, deductions, remaining cover, claim-mail paid/ignored, missing documents."}',
   rights: 'rights_desk {"request":"[ORCHESTRATE] Call website_draft_grievance once, never send. Reply max 35 words: draft ready, approval required."}',
 };
+
+// Terminal cleanup: a desk must never stay "working" after the turn ends
+// (peer load failure, timeout, provider error). Unfinished desks fail
+// honestly; explicit skip marks them skipped.
+export function settleDeskStates(desks, status) {
+  for (const d of Object.values(desks)) {
+    if (["waiting", "working", "consent"].includes(d.state)) {
+      d.state = status === "skipped" ? "skipped" : "failed";
+      d.action = status === "skipped" ? "Skipped by you." : "Did not finish — local maths covers this part.";
+      d.endedAt = d.endedAt || Date.now();
+    }
+  }
+  return desks;
+}
 
 export function missingDesks(desks) {
   return DESKS.filter((d) => ["waiting", "failed"].includes(desks[d.key].state)).map((d) => d.key);

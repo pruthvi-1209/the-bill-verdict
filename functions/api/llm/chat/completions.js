@@ -11,7 +11,7 @@
 // picks a random free model each time). If every candidate fails, the most
 // informative error is returned — a trailing retired-model 404 never masks
 // an earlier rate-limit/provider error.
-const ALLOWED = (model) => model === "openrouter/free" || /:free$/.test(model || "");
+const ALLOWED = (model) => model === "openrouter/free" || /:free$/.test(model || "") || /^gemini-[\w.-]*flash-lite$/.test(model || "");
 
 // Verified against the public OpenRouter catalog (2026-12-26): each ID is
 // listed, free, supports tools, and serves chat completions.
@@ -100,9 +100,9 @@ export async function geminiFallback(env, body) {
     let upstream;
     try {
       upstream = await fetch(GEMINI_ENDPOINT, {
-        method: "POST",
+        method: "POST", signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GEMINI_API_KEY}` },
-        body: JSON.stringify({ ...body, model, max_tokens: Math.min(body.max_tokens || 700, 700) }),
+        body: JSON.stringify({ ...body, model, max_tokens: Math.min(body.max_tokens || 500, 500) }),
       });
     } catch { continue; }
     if (upstream.ok) {
@@ -128,6 +128,14 @@ export async function onRequestPost({ request, env }) {
       { status: 503, headers: { "Content-Type": "text/plain" } },
     );
   }
+  // Gemini free Flash-Lite is the primary publisher model (network
+  // model_name); OpenRouter free is the fallback. Provider header is honest.
+  if (/^gemini-/.test(body.model || "")) {
+    try { const g = await geminiFallback(env, body); if (g) return g; } catch {}
+    try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
+    if (!env.OPENROUTER_API_KEY) return new Response("Gemini free model unavailable right now.", { status: 503 });
+    body = { ...body, model: "openrouter/free" };
+  }
   if (!ALLOWED(body.model)) {
     return new Response("Only free models run on the site default. Add your own key for other models.", {
       status: 403, headers: { "Content-Type": "text/plain" },
@@ -142,14 +150,14 @@ export async function onRequestPost({ request, env }) {
     let upstream;
     try {
       upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
+        method: "POST", signal: AbortSignal.timeout(12000),
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
           "HTTP-Referer": origin,
           "X-Title": "The Bill Verdict",
         },
-        body: JSON.stringify({ ...body, model: candidates[i], max_tokens: Math.min(body.max_tokens || 700, 700) }),
+        body: JSON.stringify({ ...body, model: candidates[i], max_tokens: Math.min(body.max_tokens || 500, 500) }),
       });
     } catch (error) {
       lastError = { status: 502, text: `Model provider unreachable: ${error?.message || error}` };
@@ -159,7 +167,7 @@ export async function onRequestPost({ request, env }) {
     if (upstream.ok) {
       return new Response(upstream.body, {
         status: upstream.status,
-        headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream" },
+        headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream", "X-BillVerdict-Provider": "openrouter-free" },
       });
     }
     const text = await upstream.text().catch(() => "");

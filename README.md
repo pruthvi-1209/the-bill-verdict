@@ -26,7 +26,7 @@ Roadmap highlight: IRDAI **Bima Sugam + Public Insurance Registry** — today po
 - `public/links.json` — `policy_desk` peer binding
 - `public/runtime/` — browser runtime (Apache-2.0, see NOTICE) that runs the published graph in-browser
 - Grounded site actions (`website_*`): `get_audit_state`, `parse_bill`, `run_audit`, `explain_term`, `draft_grievance`, `add_note_flag`, and irreversible ask-first `send_grievance` (opens the visitor's own mail draft; the site sends nothing)
-- Inference: default `/api/llm` publisher-funded proxy to OpenRouter **free models only** (key is a server secret, never in client files or this repo) + BYOK panel (OpenRouter) in AI model settings
+- Inference: default `/api/llm` publisher-funded proxy to Gemini free Flash-Lite, then OpenRouter **free models only** (key is a server secret, never in client files or this repo) + BYOK panel (OpenRouter) in AI model settings
 - Private context (`sly_data`): named fields only (`audit_id`, `confidence_level`); visitor key never goes to the peer
 - `data-agent-check` marks on the chat input/send for the conformance checker
 - CORS `Access-Control-Allow-Origin: *` on manifest/network/links via `_headers`; HTTPS required in production
@@ -62,4 +62,4 @@ See [docs/submission.md](docs/submission.md) for the Devpost checklist (submit b
 The Bill Verdict code in this repo: see repository licence choice by the owner. `public/runtime/` and `peer-policy/public/runtime/` are the nsdeploy-derived browser runtime from cognizant-ai-labs/agentic-web, Apache-2.0 (see `runtime/LICENSE.txt` and NOTICE).
 
 
-Inference fallback: when OpenRouter free daily quota is exhausted, the Pages Function tries Gemini free Flash-Lite (`gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`) via the OpenAI-compatible endpoint using the server secret `GEMINI_API_KEY` only, then Cloudflare Workers AI if the `AI` binding is present. Do not link a billing account to the Gemini project — free tier only, so quota errors instead of charges. Privacy: Google may use free-tier prompts/outputs to improve its products; the site sends audit summaries and tool results, not the raw bill file.
+Inference: Gemini free Flash-Lite is primary (network model_name); OpenRouter free is fallback. The Pages Function tries Gemini free Flash-Lite (`gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`) via the OpenAI-compatible endpoint using the server secret `GEMINI_API_KEY` only, then Cloudflare Workers AI if the `AI` binding is present. Do not link a billing account to the Gemini project — free tier only, so quota errors instead of charges. Privacy: Google may use free-tier prompts/outputs to improve its products; the site sends audit summaries and tool results, not the raw bill file.
