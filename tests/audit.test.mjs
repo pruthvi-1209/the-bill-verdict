@@ -141,3 +141,15 @@ test("claim mails supply previous claims instead of policy mention", () => {
   assert.equal(a.insurance.pocket, 62364);
   assert.equal(a.confidence, 75);
 });
+
+test("shared realistic sample dataset produces demo-aligned verdict", () => {
+  const billText = readFileSync(new URL("../public/sample-realistic-bill.txt", import.meta.url), "utf8");
+  const claimText = readFileSync(new URL("../public/sample-claim-mails.txt", import.meta.url), "utf8");
+  const policy = parsePolicy(`${billText}\n${claimText}`);
+  const a = computeAudit(parseBill(billText), policy);
+  assert.equal(a.computedTotal, 167364);
+  assert.equal(a.questionable, 23194);
+  assert.equal(a.insurance.expectedPayout, 105000);
+  assert.equal(a.insurance.pocket, 62364);
+  assert.equal(a.confidence, 75);
+});

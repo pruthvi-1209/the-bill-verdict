@@ -1,0 +1,106 @@
+From: Suraksha Health Insurance <claims@suraksha-health.example>
+To: Arjun Rao <arjun.rao@example.com>
+Subject: [TEST] Claim settled - CLM-2025-1042 - Amount paid INR 2,10,000
+Date: Mon, 14 Jul 2025 10:15:00 +0530
+Content-Type: text/plain; charset=UTF-8
+
+Dear Mr. Arjun Rao,
+
+This is a synthetic test email for The Bill Verdict. It is not a real claim.
+
+Your health insurance claim has been settled successfully.
+
+Policy Number: SHI/HLT/2026/884120
+Claim ID: CLM-2025-1042
+Hospital: Aarogya Multispeciality Hospital, Hyderabad
+Treatment: Dengue fever hospitalisation
+Claimed Amount: INR 2,32,500
+Amount Paid: INR 2,10,000
+Payment Date: 14 Jul 2025
+Payment Reference: TEST-UTR-1042
+
+The paid amount has been credited to the registered bank account.
+
+Regards,
+Suraksha Health Insurance - Claims Team
+From: CareBridge Health TPA <settlements@carebridge-tpa.example>
+To: Arjun Rao <arjun.rao@example.com>
+Subject: [TEST] Reimbursement claim paid - CLM-2026-2217
+Date: Tue, 18 Aug 2026 16:40:00 +0530
+Content-Type: text/plain; charset=UTF-8
+
+Dear Mr. Arjun Rao,
+
+This is a synthetic test email for The Bill Verdict. It is not a real claim.
+
+We are pleased to inform you that your reimbursement claim is paid.
+
+Policy Number: SHI/HLT/2026/884120
+Claim Number: CLM-2026-2217
+Hospital: City Care Hospital, Hyderabad
+Treatment: Knee arthroscopy
+Claimed Amount: INR 2,04,750
+Settlement Amount: INR 1,85,000
+Status: Paid
+Settlement Date: 18 Aug 2026
+
+Regards,
+CareBridge Health TPA
+From: Suraksha Health Insurance <claims@suraksha-health.example>
+To: Arjun Rao <arjun.rao@example.com>
+Subject: [TEST] Reminder: Claim CLM-2026-2217 settlement completed
+Date: Wed, 19 Aug 2026 09:05:00 +0530
+Content-Type: text/plain; charset=UTF-8
+
+Dear Mr. Arjun Rao,
+
+This is a synthetic duplicate test email for The Bill Verdict.
+
+This is a reminder that the below claim settlement is complete. Please do not treat this as a second payment.
+
+Claim ID: CLM-2026-2217
+Amount Paid: INR 1,85,000
+Status: Paid
+Payment Date: 18 Aug 2026
+
+Regards,
+Suraksha Health Insurance - Claims Team
+From: Suraksha Health Insurance <claims@suraksha-health.example>
+To: Arjun Rao <arjun.rao@example.com>
+Subject: [TEST] Claim decision - CLM-2026-3001 rejected
+Date: Fri, 04 Sep 2026 12:20:00 +0530
+Content-Type: text/plain; charset=UTF-8
+
+Dear Mr. Arjun Rao,
+
+This is a synthetic test email for The Bill Verdict. It is not a real claim.
+
+After review, the below claim is rejected under the policy waiting-period condition.
+
+Claim ID: CLM-2026-3001
+Claimed Amount: INR 42,000
+Amount Paid: INR 0
+Status: Rejected
+
+Regards,
+Suraksha Health Insurance - Claims Team
+From: CareBridge Health TPA <preauth@carebridge-tpa.example>
+To: Arjun Rao <arjun.rao@example.com>
+Subject: [TEST] Cashless pre-authorisation approved - PA-2026-884120
+Date: Mon, 22 Dec 2026 11:30:00 +0530
+Content-Type: text/plain; charset=UTF-8
+
+Dear Mr. Arjun Rao,
+
+This is a synthetic test email for The Bill Verdict. It is not a real approval.
+
+Cashless pre-authorisation is approved for the current hospitalisation. Final claim settlement will be decided after discharge documents are reviewed.
+
+Policy Number: SHI/HLT/2026/884120
+Pre-authorisation ID: PA-2026-884120
+Hospital: Aarogya Multispeciality Hospital, Hyderabad
+Approved Amount: INR 1,20,000
+Status: Pre-authorisation Approved
+
+Regards,
+CareBridge Health TPA

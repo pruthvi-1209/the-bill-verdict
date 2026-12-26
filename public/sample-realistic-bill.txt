@@ -1,0 +1,144 @@
+                AAROGYA MULTISPECIALITY HOSPITAL                                                                                                    TEST COPY
+                 Advanced Surgical, Cardiac and Critical Care                                                                            Phone: +91 40 4890 1234
+                 Road No. 12, Banjara Hills, Hyderabad - 500034, Telangana                                                   billing@aarogya-hospital.example
+
+
+
+
+FINAL BILL / TAX INVOICE                                                                                                       Bill No: AH/FB/2026/1847
+                                                                                                                             Bill Date: 26 Dec 2026 12:35 PM
+
+
+
+    Patient Name                 Mr. Arjun Rao                                                Admission                 22 Dec 2026, 09:40 AM
+    Age / Sex                    42 Years / Male                                              Discharge                 26 Dec 2026, 11:15 AM
+    UHID / IP No.                AH-UHID-884120 / IP-261847                                   Ward / Room               Private Room 412
+    Consultant                   Dr. Meera Shah, MS                                           Payer                     Suraksha Health Insurance
+
+
+
+    Diagnosis:           Acute calculous cholecystitis                                        Procedure:            Laparoscopic cholecystectomy
+    Pre-authorisation: PA-2026-884120                                                         Approved Amount: INR 1,20,000.00
+
+ S.No       Service Code         Description                                                                  Qty          Rate (INR)            Amount (INR)
+
+
+    1       RM-PVT               Room Rent - Private Room (4 days)                                              4             7,500.00                30,000.00
+
+    2       ICU-01               ICU / Special Care Charges (1 day)                                             1            14,500.00                14,500.00
+
+    3       CON-GS               Consultant Visit - General Surgery                                             6             1,800.00                10,800.00
+
+    4       SUR-LC               Surgeon Fee - Lap Cholecystectomy                                              1            38,000.00                38,000.00
+
+    5       ANA-GA               Anaesthesia Charges - General Anaesthesia                                      1             9,500.00                 9,500.00
+
+    6       OT-MAJ               Operation Theatre Charges - Major                                              1            12,000.00                12,000.00
+
+    7       NUR-IP               Nursing Charges (5 days)                                                       5             1,500.00                 7,500.00
+
+    8       PHR-MED              Pharmacy - Medicines (Batch RX-8841)                                           1            14,280.00                14,280.00
+
+    9       PHR-MED              Pharmacy - Medicines (Batch RX-8841)                                           1            14,280.00                14,280.00
+
+   10       LAB-PNL              Lab - CBC, LFT, RFT Panel                                                      1             3,650.00                 3,650.00
+
+   11       LAB-HIS              Lab - Histopathology                                                           1             3,200.00                 3,200.00
+
+   12       RAD-USG              Ultrasound Abdomen                                                             1             2,400.00                 2,400.00
+
+   13       CON-KIT              Consumables - Gloves, Syringes, Dressing Kit                                   1             5,840.00                 5,840.00
+
+   14       MISC-4471            MISC-4471                                                                      1             4,200.00                 4,200.00
+
+   15       GST-RM               GST on Room Rent (5%)                                                          1             1,500.00                 1,500.00
+
+   16       GST-PHR              GST on Pharmacy (12%)                                                          1             1,714.00                 1,714.00
+
+   17       PKG-DISC             Package Discount - Health Package                                              1            -6,000.00               -6,000.00
+
+
+
+Amount in words:                                                                                      Gross Bill Amount                           1,64,364.00
+Rupees One Lakh Sixty-Four Thousand                                                                   Less: Advance Received                      (20,000.00)
+Three Hundred Sixty-Four Only
+                                                                                                      Less: Insurance Pre-authorisation        (1,20,000.00)
+GSTIN: 36XXXXX0000X1Z5                                                                                Net Amount Payable by Patient                24,364.00
+Payment: UPI / Card / Insurance Cashless
+
+
+
+                                                                                                                        For Aarogya Multispeciality Hospital
+
+
+                                                                                                                             Authorised Signatory - Billing
+
+Synthetic test document for The Bill Verdict. Fictional patient, hospital and insurer. Not a real bill or policy.                                      Page 1 of 2
+                SURAKSHA HEALTH INSURANCE LTD.                                                                                                 TEST COPY
+                 Policy Schedule and Member Summary                                                                               Toll Free: 1800 419 0000
+                 Registered Office: HITEC City, Hyderabad - 500081, Telangana                                             claims@suraksha-health.example
+
+
+
+
+INSURANCE POLICY SCHEDULE                                                                                           Policy No: SHI/HLT/2026/884120
+                                                                                                                                      Issued: 28 Mar 2026
+
+
+
+    Policyholder                   Mr. Arjun Rao                                              Policy Period          01 Apr 2026 - 31 Mar 2027
+    Member ID                      SHI-MEM-884120                                             Sum Insured            INR 5,00,000
+    Product                        Suraksha Optima Family Floater                             Premium Paid           INR 28,450
+    TPA                            CareBridge Health TPA                                      Network Hospital       Yes - Cashless
+
+
+
+
+KEY POLICY TERMS
+    Benefit / Condition                                      Policy Wording Summary                                                                Limit
+
+    Room Rent Limit                                          1% of Sum Insured per day                                                 INR 5,000 / day
+
+    ICU Limit                                                2% of Sum Insured per day                                                INR 10,000 / day
+
+    Co-pay                                                   Applicable on admissible claim amount                                                    10%
+
+    Consumables                                              Gloves, syringes, kits and similar items                                       Not Covered
+
+    Pre / Post Hospitalisation                               60 days before / 180 days after                                                     Covered
+
+    Waiting Period                                           Initial and specified disease waiting periods                                        Served
+
+    No Claim Bonus                                           Previous claim paid in policy year 2025-26                                            INR 0
+
+    Restoration Benefit                                      Once in a policy year for unrelated illness                                      Available
+
+
+
+CLAIM HISTORY AND CURRENT PRE-AUTHORISATION
+
+    Previous Claim                                           14 Nov 2025 - Dengue fever hospitalisation                                Paid INR 62,500
+
+    Remaining Sum Insured                                    After previous paid claim                                                     INR 4,37,500
+
+    Current Claim Intimation                                 22 Dec 2026 - Lap cholecystectomy                                         CLM-2026-884120
+
+    Cashless Pre-authorisation                               Aarogya Multispeciality Hospital                                 Approved INR 1,20,000
+
+
+
+
+DOCUMENTS REQUIRED FOR FINAL CLAIM
+    -   Final itemised hospital bill and payment receipts
+    -   Discharge summary with diagnosis and procedure notes
+    -   Lab reports, ultrasound report and histopathology report
+    -   Pharmacy bills with batch details and doctor prescriptions
+    -   Policy schedule / health card and photo identity proof
+
+    Important:        Cashless approval is not final claim settlement. Deductions may apply for room rent
+    above limit, co-pay, consumables and non-admissible charges as per policy wording.
+
+
+
+Synthetic test document for The Bill Verdict. Fictional patient, hospital and insurer. Not a real bill or policy.                                 Page 2 of 2
+
