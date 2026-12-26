@@ -33,13 +33,13 @@
 <main>
 <section id="check" aria-labelledby="check-heading">
   <h2 id="check-heading">Check a bill</h2>
-  <p>Synthetic sample data is labelled. Do not paste a real patient's bill into a public demo.</p>
+  <p>Synthetic sample data is labelled. Do not paste a real patient's bill into a public demo. PDF text is read in your browser; scanned-image PDFs need OCR and are not supported yet.</p>
   <label>Hospital bill text
     <textarea id="bill-text" rows="14" placeholder="Paste the itemised hospital bill here"></textarea>
   </label>
   <div class="row">
     <button id="sample-btn" type="button">Load sample bill + policy</button>
-    <label class="file">Upload bill text <input id="bill-file" type="file" accept=".txt,.csv,.md,text/plain"></label>
+    <label class="file">Upload bill PDF / text <input id="bill-file" type="file" accept=".pdf,.txt,.csv,.md,application/pdf,text/plain"></label>
   </div>
   <details>
     <summary>Optional: policy and previous claims (sharper verdict)</summary>

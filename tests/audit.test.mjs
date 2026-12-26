@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseBill, computeAudit, draftGrievance } from "../public/audit.js";
+import { parseBill, parsePolicy, computeAudit, draftGrievance } from "../public/audit.js";
+import { groupPdfTextItems } from "../public/pdf-text.js";
 
 const sample = readFileSync(new URL("../public/sample-bill.txt", import.meta.url), "utf8");
 const policy = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
@@ -66,4 +67,49 @@ test("site action schemas pass runtime registration checks", async () => {
   registerActions({ register: (d) => defs.push(d) });
   assert.equal(defs.length, 7);
   for (const d of defs) checkSchema(d.inputSchema);
+});
+
+test("realistic hospital bill PDF text parses header, table, summary and policy", () => {
+  const text = readFileSync(new URL("./fixtures/realistic-hospital-bill.txt", import.meta.url), "utf8");
+  const bill = parseBill(text);
+  assert.equal(bill.lines.length, 17);
+  assert.equal(bill.statedTotal, 164364);
+  assert.equal(bill.advanceReceived, 20000);
+  assert.equal(bill.preauthorisedAmount, 120000);
+  assert.equal(bill.netPayable, 24364);
+  assert.equal(bill.hospitalEmail, "billing@aarogya-hospital.example");
+  assert.deepEqual(parsePolicy(text), {
+    sumInsured: 500000,
+    roomRentLimitPerDay: 5000,
+    coPayPercent: 10,
+    consumablesCovered: false,
+    previousClaimsTotal: 62500,
+    previousClaimsDeclared: true,
+  });
+
+  const a = computeAudit(bill, bill.policy);
+  assert.equal(a.computedTotal, 167364);
+  assert.equal(a.questionable, 23194);
+  assert.equal(a.insurance.roomExcess, 10000);
+  assert.equal(a.insurance.expectedPayout, 115497);
+  assert.equal(a.insurance.pocket, 51867);
+  assert.equal(a.confidence, 75);
+  assert.ok(a.findings.some((f) => f.kind === "duplicate" && f.amount === 14280));
+  assert.ok(a.findings.some((f) => f.kind === "unclear" && f.amount === 4200));
+  assert.ok(a.findings.some((f) => f.kind === "total-mismatch" && f.amount === 3000));
+});
+
+test("PDF text items group into bill table rows", () => {
+  const items = [
+    { str: "30,000.00", transform: [1, 0, 0, 1, 500, 700] },
+    { str: "Room Rent - Private Room (4 days)", transform: [1, 0, 0, 1, 128, 700] },
+    { str: "4", transform: [1, 0, 0, 1, 360, 700] },
+    { str: "7,500.00", transform: [1, 0, 0, 1, 420, 700] },
+    { str: "Gross Bill Amount", transform: [1, 0, 0, 1, 330, 650] },
+    { str: "1,64,364.00", transform: [1, 0, 0, 1, 500, 650] },
+  ];
+  assert.equal(
+    groupPdfTextItems(items),
+    "Room Rent - Private Room (4 days)  4  7,500.00  30,000.00\nGross Bill Amount  1,64,364.00",
+  );
 });

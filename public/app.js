@@ -1,6 +1,6 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
+import { parseBill, parsePolicy, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -30,10 +30,13 @@ export class App {
       const text = String(args.billText || "").trim();
       if (text.length < 20) return { ok: false, reason: "Paste the hospital bill text first, or use the sample bill." };
       App.state.billText = text;
-      if (args.policy && typeof args.policy === "object") App.state.policy = args.policy;
-      App.state.version++;
       const parsed = parseBill(text);
-      return { ok: true, version: App.state.version, lineCount: parsed.lines.length, statedTotal: parsed.statedTotal, hospitalEmail: parsed.hospitalEmail, unclearLines: parsed.lines.filter((l) => l.unclear) };
+      const extractedPolicy = parsed.policy || parsePolicy(text);
+      const suppliedPolicy = args.policy && typeof args.policy === "object" ? args.policy : {};
+      const mergedPolicy = { ...extractedPolicy, ...suppliedPolicy };
+      if (Object.keys(mergedPolicy).length) App.state.policy = mergedPolicy;
+      App.state.version++;
+      return { ok: true, version: App.state.version, lineCount: parsed.lines.length, statedTotal: parsed.statedTotal, hospitalEmail: parsed.hospitalEmail, policy: App.state.policy, unclearLines: parsed.lines.filter((l) => l.unclear) };
     },
     runAudit() {
       if (!App.state.billText) return { ok: false, reason: "No bill yet. Paste a bill or load the sample bill first." };
@@ -221,7 +224,24 @@ export class App {
     };
     document.querySelector("#bill-file").onchange = async (e) => {
       const f = e.target.files[0];
-      if (f) billBox.value = await f.text();
+      if (!f) return;
+      try {
+        if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") {
+          billBox.value = "Reading PDF in your browser…";
+          const { extractPdfText } = await import("./pdf-text.js");
+          billBox.value = await extractPdfText(f);
+        } else {
+          billBox.value = await f.text();
+        }
+        const policy = parsePolicy(billBox.value);
+        if (Object.keys(policy).length) {
+          document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
+          if (policy.previousClaimsTotal) document.querySelector("#previous-claims").value = policy.previousClaimsTotal;
+        }
+      } catch (error) {
+        billBox.value = "";
+        alert(error?.message || "This file could not be read. Paste the bill text instead.");
+      }
     };
     document.querySelector("#run-btn").onclick = () => {
       let policy = null;

@@ -29,10 +29,53 @@ const CATEGORY_RULES = [
 ];
 
 export function parseAmount(text) {
-  const m = String(text).replace(/₹/g, "").match(/-?[\d,]+(?:\.\d+)?\s*$/);
+  const m = String(text).replace(/₹/g, "").match(/-?[\d,]+(?:\.\d+)?\s*\)?\s*$/);
   if (!m) return null;
-  const n = Number(m[0].replace(/,/g, ""));
+  const n = Number(m[0].replace(/[,)]/g, ""));
   return Number.isFinite(n) ? n : null;
+}
+
+function amountInLine(line) {
+  const matches = [...String(line).replace(/₹/g, "").matchAll(/[\d,]+(?:\.\d+)?/g)];
+  if (!matches.length) return null;
+  const n = Number(matches[matches.length - 1][0].replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+// Extract the policy terms the audit maths needs from a policy schedule or
+// pasted policy text. Only fields actually present are returned; nothing is
+// guessed. The visitor can still override any term in the policy JSON box.
+export function parsePolicy(text) {
+  const policy = {};
+  const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    if (policy.sumInsured === undefined && /sum insured/i.test(line) &&
+        !/remaining|room rent|icu|1%|2%/i.test(line)) {
+      const n = amountInLine(line);
+      if (n && n >= 10000) policy.sumInsured = n;
+    }
+    if (policy.roomRentLimitPerDay === undefined && /room rent limit/i.test(line)) {
+      const n = amountInLine(line);
+      if (n) policy.roomRentLimitPerDay = n;
+    }
+    if (policy.coPayPercent === undefined && /co-pay/i.test(line)) {
+      const m = line.match(/(\d+(?:\.\d+)?)\s*%/);
+      if (m) policy.coPayPercent = Number(m[1]);
+    }
+    if (policy.consumablesCovered === undefined && /consumables/i.test(line)) {
+      if (/not covered|excluded|not admissible/i.test(line)) policy.consumablesCovered = false;
+      else if (/\bcovered\b/i.test(line)) policy.consumablesCovered = true;
+    }
+    if (policy.previousClaimsTotal === undefined && /^\s*previous claim\b/i.test(line) && !/no claim bonus/i.test(line)) {
+      const paid = line.match(/paid[^0-9]*([\d,]+(?:\.\d+)?)/i);
+      const n = paid ? Number(paid[1].replace(/,/g, "")) : amountInLine(line);
+      if (n !== null && n !== undefined && Number.isFinite(n)) {
+        policy.previousClaimsTotal = n;
+        policy.previousClaimsDeclared = true;
+      }
+    }
+  }
+  return policy;
 }
 
 export function classify(label) {
@@ -40,27 +83,75 @@ export function classify(label) {
   return "Miscellaneous";
 }
 
+const METADATA_RE = /phone:|toll free|registered office|road no\.|gstin|uhid|ip no\.|ward \/ room|bill no|bill date|patient name|age \/ sex|admission|discharge|diagnosis:|procedure:|amount in words|authorised signatory|synthetic test document|page \d+ of \d+|hospital email|sample hospital bill/i;
+
+function cleanTableLabel(label) {
+  let out = label.replace(/\s{2,}/g, " ").trim();
+  // Real bills print S.No, service code, qty and rate around the description.
+  // Evidence should show the description, and duplicate detection must not be
+  // defeated by a different serial number on the repeated row.
+  out = out.replace(/^\d+\s+[A-Z][A-Z0-9]*-[A-Z0-9]+\s+/, "");
+  out = out.replace(/\s+\d+(?:\.\d+)?\s+-?[\d,]+(?:\.\d+)?$/, "");
+  return out.trim();
+}
+
 export function parseBill(text) {
   const lines = [];
   let statedTotal = null;
+  let advanceReceived = null;
+  let preauthorisedAmount = null;
+  let netPayable = null;
   const emailMatch = String(text).match(/[\w.+-]+@[\w-]+\.[\w.]+/);
   let inPolicySection = false;
   String(text).split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line) return;
-    if (/policy/i.test(line) && !/\d{3,}/.test(line)) inPolicySection = true;
+    if (/insurance policy schedule|policy schedule and member summary|sample policy|key policy terms/i.test(line)) {
+      inPolicySection = true;
+      return;
+    }
     if (inPolicySection) return;
     if (/sum insured|room rent limit:|co-pay:/i.test(line)) return;
-    if (/patient:|bill no|date:|hospital email|sample hospital bill/i.test(line)) return;
+
     const amount = parseAmount(line);
     if (amount === null) return;
-    const label = line.replace(/-?[\d,]+(?:\.\d+)?\s*$/, "").trim().replace(/\s{2,}/g, " ");
-    if (/^total\b/i.test(label)) { statedTotal = amount; return; }
+    const rawLabel = line.replace(/-?[\d,]+(?:\.\d+)?\s*\)?\s*$/, "").trim().replace(/\s{2,}/g, " ");
+
+    // Summary lines are not charges. Capture the figures the verdict needs
+    // and keep advance / pre-authorisation / payable out of the line total.
+    if (/gross bill amount|total bill amount|grand total|bill total|^total\b/i.test(rawLabel)) {
+      statedTotal = amount;
+      return;
+    }
+    if (/advance received|advance paid|deposit received/i.test(rawLabel)) {
+      advanceReceived = amount;
+      return;
+    }
+    if (/less:.*(insurance|pre-authorisation|pre-authorization)|insurance pre-authorisation/i.test(rawLabel)) {
+      preauthorisedAmount = amount;
+      return;
+    }
+    if (/net amount payable|amount payable|balance payable|payable by patient/i.test(rawLabel)) {
+      netPayable = amount;
+      return;
+    }
+    if (/^less:/i.test(rawLabel)) return;
+    if (METADATA_RE.test(line)) return;
+    if (/^consultant\s+dr\./i.test(line)) return;
+    if (/pre-authorisation:|approved amount:/i.test(line)) return;
+    if (/^payment:/i.test(line)) return;
+
+    const label = cleanTableLabel(rawLabel);
+    if (!label || /^(s\.no|service code|description|qty|rate|amount)\b/i.test(label)) return;
     const category = classify(label);
     const unclear = category === "Miscellaneous" || /\bmisc[-\s]?\d+/i.test(label);
     lines.push({ id: lines.length + 1, sourceLine: i + 1, label, amount, category, unclear });
   });
-  return { lines, statedTotal, hospitalEmail: emailMatch ? emailMatch[0] : null };
+  return {
+    lines, statedTotal, advanceReceived, preauthorisedAmount, netPayable,
+    hospitalEmail: emailMatch ? emailMatch[0] : null,
+    policy: parsePolicy(text),
+  };
 }
 
 export function findTerms(label) {
@@ -174,6 +265,9 @@ export function computeAudit(bill, policy = {}, definitions = {}) {
 
   return {
     lines, computedTotal, statedTotal: bill.statedTotal, hospitalEmail: bill.hospitalEmail,
+    advanceReceived: bill.advanceReceived ?? null,
+    preauthorisedAmount: bill.preauthorisedAmount ?? null,
+    netPayable: bill.netPayable ?? null,
     findings, questionable, categories: Object.values(categories), savings,
     insurance: { steps: insuranceSteps, expectedPayout, pocket, roomExcess, consumables, coPay, remainingSumInsured },
     confidence, undefinedAmount, documents, policy: p,
