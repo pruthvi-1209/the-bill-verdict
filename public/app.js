@@ -846,7 +846,8 @@ ${App.state.claimMailsText}`);
         i.consumables ? `consumables ${App.inr(i.consumables)}` : null,
         i.coPay ? `co-pay ${App.inr(i.coPay)}` : null,
       ].filter(Boolean);
-      return `Bill ${App.inr(a.computedTotal)}${cuts.length ? ` minus ${cuts.join(", ")}` : ""} = insurance may pay ${App.inr(i.expectedPayout)}; from your pocket ${App.inr(i.pocket ?? Math.max(0, a.computedTotal - i.expectedPayout))}. Remaining cover ${App.inr(i.remainingSumInsured)}.`;
+      const policyFailed = App.state.deskStates?.policy?.state === "failed";
+      return `Bill ${App.inr(a.computedTotal)}${cuts.length ? ` minus ${cuts.join(", ")}` : ""} = ${policyFailed ? "estimated payout (code estimate from your bill and policy terms; Policy Desk could not finish, so this is not an insurer approval or sign-off)" : "insurance may pay"} ${App.inr(i.expectedPayout)}; ${policyFailed ? "estimated " : ""}from your pocket ${App.inr(i.pocket ?? Math.max(0, a.computedTotal - i.expectedPayout))}. Remaining cover ${App.inr(i.remainingSumInsured)}.`;
     }
     return a.questionable > 0
       ? `Next: review the ${App.inr(a.questionable)} questionable charges in Findings, then approve the exact grievance letter in the Action tab. Nothing sends without your approval.`
@@ -917,7 +918,7 @@ ${App.state.claimMailsText}`);
       if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded && (!App.state.quotaExhausted || !App.state.gateActive)) {
         cards.push(App.state.quotaExhausted
           ? { id: "retry", title: "Free AI quota used up today",
-              why: "Free AI quota ran out across the fallback providers, so some desks could not report — retrying would not help. The code verdict is exact and already shown. Add your own free key in Model settings, or try again tomorrow. Note: Gemini free-tier prompts may be used by Google to improve its products; we send audit summaries, not your raw bill file.",
+              why: "Free AI quota ran out across the fallback providers, so some desks could not report — retrying would not help. The verdict shown is a code estimate from your bill and the policy terms provided — not an insurer approval or sign-off. Add your own free key in Model settings, or try again tomorrow. Note: Gemini free-tier prompts may be used by Google to improve its products; we send audit summaries, not your raw bill file.",
               body: `<div class="q-actions"><button type="button" class="cta" data-q-byok>Add your own key</button>
                 <button type="button" data-q-dismiss="retry">Not now</button></div>` }
           : { id: "retry", title: "Agents didn't finish. Retry?",
@@ -1086,17 +1087,20 @@ ${App.state.claimMailsText}`);
       ...Object.entries(App.state.definitions).map(([target, def]) => ({ target: `bill line ${target}`, text: `You defined this as: ${def.text}`, kind: "Definition" })),
     ];
 
+    const policyFailed = App.state.deskStates?.policy?.state === "failed";
     out.innerHTML = `
+    ${App.statusStrip()}
     <div class="verdict-shell" role="region" aria-label="The Bill Verdict result">
       <div class="verdict-hero">
         <div class="card-top"><span>${a.questionable ? "Question before you pay" : "All clear"}</span><span class="confidence-chip">${App.state.sourceLabel ? `${App.esc(App.state.sourceLabel)} · ` : ""}${conf}% confidence</span></div>
         <p class="card-label">Questionable</p>
         <p class="card-hero-number ${a.questionable ? "bad" : "good"}" data-count="${a.questionable}">${App.inr(a.questionable)}</p>
         <div class="card-stats">
-          <div><span>Insurance may pay</span><strong data-count="${a.insurance.expectedPayout}">${App.inr(a.insurance.expectedPayout)}</strong></div>
-          <div><span>From your pocket</span><strong data-count="${a.insurance.pocket}">${App.inr(a.insurance.pocket)}</strong></div>
+          <div><span>${policyFailed ? "Estimated payout — code estimate" : "Insurance may pay"}</span><strong data-count="${a.insurance.expectedPayout}">${App.inr(a.insurance.expectedPayout)}</strong></div>
+          <div><span>${policyFailed ? "Estimated from your pocket" : "From your pocket"}</span><strong data-count="${a.insurance.pocket}">${App.inr(a.insurance.pocket)}</strong></div>
           <div><span>Total bill</span><strong data-count="${a.computedTotal}">${App.inr(a.computedTotal)}</strong></div>
         </div>
+        ${policyFailed ? `<p class="policy-fallback-caveat"><strong>Policy Desk could not finish</strong> (free AI quota / limit), so this payout is an <strong>estimate calculated by code from your bill and the policy terms provided</strong> — not an insurer approval or sign-off. The insurer's final settlement can differ.</p>` : ""}
         ${App.state.agentOutcome ? `<p class="agent-outcome">${App.esc(App.state.agentOutcome)}</p>` : ""}
         <div class="card-desks">${DESKS.map((d) => {
           const st = App.state.deskStates?.[d.key]?.state;

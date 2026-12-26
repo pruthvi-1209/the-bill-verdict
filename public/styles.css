@@ -423,7 +423,7 @@ body.agent-room-on .privacy-line{display:none}
 .chat-meta time{color:var(--faint);font-variant-numeric:tabular-nums}
 .chat-to{color:var(--blue);font-weight:600}
 .chat-bubble{background:#fff;border-radius:19px;border-bottom-left-radius:6px;padding:10px 14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
-.from-front .chat-bubble{background:var(--ink);color:#fff;border-radius:19px;border-bottom-right-radius:6px}
+.from-front .chat-bubble{background:#eef4ff;color:#17365d;border-radius:19px;border-bottom-right-radius:6px}
 .chat-bubble p{margin:0;font-size:14.5px;overflow-wrap:anywhere}
 .kind-pause .chat-bubble{background:#f5f5f7;color:var(--ink)}
 .kind-fail.from-desk .chat-bubble{background:#f5f5f7}
@@ -435,10 +435,10 @@ body.agent-room-on .privacy-line{display:none}
 .chat-details{margin-top:7px;font-size:12px}
 .chat-details summary{cursor:pointer;color:var(--faint);list-style:none}
 .chat-details summary::-webkit-details-marker{display:none}
-.from-front .chat-details summary{color:rgba(255,255,255,.92);text-decoration:underline;text-underline-offset:2px}
-.from-front .chat-details p{color:rgba(255,255,255,.88)}
+.from-front .chat-details summary{color:#17365d;text-decoration:underline;text-underline-offset:2px}
+.from-front .chat-details p{color:#17365d}
 .chat-details code{display:inline-block;margin-top:5px;background:rgba(0,113,227,.1);color:var(--blue);border-radius:6px;padding:1px 7px;font-size:11.5px}
-.from-front .chat-details code{background:rgba(255,255,255,.22);color:#fff}
+.from-front .chat-details code{background:rgba(23,54,93,.10);color:#17365d}
 .chat-details p{margin:5px 0 0;font-size:12px;color:var(--muted)}
 .typing-bubble{display:flex;align-items:center;gap:8px;padding:13px 16px}
 .typing-dots{display:inline-flex;gap:4px}
@@ -1141,10 +1141,10 @@ body.agent-room-on .work-shell{width:min(980px,100%);margin:0 auto}
 .team-strip li[data-state=failed]{box-shadow:0 0 0 1.5px rgba(255,59,48,.55)}
 .team-strip li[data-state=consent]{box-shadow:0 0 0 1.5px rgba(255,159,10,.55)}
 /* Verdict: verdict card + Manager chat card side by side, no left rail. */
-body.verdict-revealed .app-shell{grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:18px;
+body.verdict-revealed .app-shell{grid-template-columns:minmax(0,1fr);gap:18px;
   padding:18px clamp(14px,3vw,36px) 24px;align-items:start}
 body.verdict-revealed .workspace{padding:0;overflow:visible}
-body.verdict-revealed .assistant{position:sticky;top:70px;height:calc(100dvh - 94px);
+body.verdict-revealed .assistant{position:static;height:auto;min-height:420px;width:min(980px,100%);margin:0 auto;
   background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:24px;
   box-shadow:0 14px 36px rgba(0,0,0,.07);padding:20px 18px 14px}
 @media(max-width:1020px){
@@ -1173,3 +1173,20 @@ button[data-q-flag]:disabled{opacity:.55;cursor:default}
 .from-front .chat-details code{background:rgba(23,54,93,.10);color:#17365d}
 #agent-app .ns-msg.user{background:#eef4ff!important;color:#17365d!important}
 #agent-app{--ns-userbg:#eef4ff;--ns-usercolor:#17365d}
+
+/* Live-defect force layer (2026-12-26n): soft blue wins everywhere;
+   verdict is one column — status strip, verdict, Manager chat below. */
+body .chat-msg.from-front .chat-bubble,
+body .from-front .chat-bubble,
+body .kind-assign.from-front .chat-bubble,
+body .kind-summary.from-front .chat-bubble{background:#eef4ff!important;color:#17365d!important}
+body .from-front .chat-bubble p,body .from-front .chat-details summary,
+body .from-front .chat-details p{color:#17365d!important}
+#agent-app .ns-msg.user{background:#eef4ff!important;color:#17365d!important}
+#agent-app{--ns-user-bg:#eef4ff!important;--ns-user-fg:#17365d!important;--ns-userbg:#eef4ff;--ns-usercolor:#17365d}
+body.verdict-revealed .app-shell{grid-template-columns:minmax(0,1fr)!important}
+body.verdict-revealed .workspace{width:min(980px,100%);margin:0 auto}
+body.verdict-revealed .assistant{position:static!important;height:auto!important;min-height:420px;
+  width:min(980px,100%);margin:0 auto;border-radius:24px}
+body.verdict-revealed .team-strip{margin:0 0 14px}
+.policy-fallback-caveat{margin:12px 0 0;padding:11px 14px;border-radius:14px;background:#f5f5f7;color:#424245;font-size:13.5px;line-height:1.45;text-align:left}
