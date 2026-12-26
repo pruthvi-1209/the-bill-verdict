@@ -546,7 +546,7 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   assert.match(css, /\.intro-panel \.intro-speaker-avatar\{width:min\(190px/);
   assert.match(css, /\.team-stage\{position:relative/);
   assert.match(css, /\.node-front\{left:50%;top:47%/);
-  assert.match(css, /data-selected=bill\] \.link-bill/);
+  assert.match(css, /^\.intro-member\{position:absolute/m); // positioning never depends on who is selected
   assert.match(app, /stage\.dataset\.selected = key/);
 });
 
@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226h/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226h/);
+  assert.match(html, /styles\.css\?v=20261226i/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226i/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226h"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226i"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1002,4 +1002,26 @@ test("consent pause pauses deadline; centre helper; no faint outlines; cards fit
   assert.doesNotMatch(orch, /on the right/);
   assert.match(css, /\[data-bot-state=listening\] \.bot-orbit,\[data-bot-state=talking\] \.bot-orbit\{display:none!important\}/);
   assert.match(css, /@media\(max-height:800px\)\{[\s\S]*\.work-shell\{[^}]*overflow-y:auto/);
+});
+
+test("every agent intro uses the identical B Split layout", () => {
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  // Root cause of the Manager-vs-Bill difference: member positioning was
+  // gated on data-selected=front, so other intros fell into static flow.
+  assert.doesNotMatch(css, /data-selected=front\] \.intro-member\{position:absolute/);
+  assert.match(css, /^\.intro-member\{position:absolute/m);
+  // Same rail geometry for all five; only the slot (left) differs.
+  assert.match(css, /Intro consistency \(2026-12-26i\)/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*position:absolute;top:auto;bottom:2%/);
+  for (const [node, left] of [["bill","10%"],["policy","30%"],["front","50%"],["claim","70%"],["rights","90%"]])
+    assert.match(css, new RegExp(`\\.team-intro\\[data-mode=intro\\] \\.node-${node}\\{left:${left}\\}`), node);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member \.team-avatar,\s*\.team-intro\[data-mode=intro\] \.node-front \.team-avatar\{[^}]*width:48px;height:61px/);
+  // Large bot left, detailed card right, chips below the card, Back visible.
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-panel\{[^}]*grid-template-columns:minmax\(190px,34%\) 1fr/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-panel \.intro-bubble\{[^}]*background:#fff/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-panel \.intro-chips\{[^}]*grid-column:2/);
+  assert.match(css, /\.intro-back\{position:relative;z-index:8;white-space:nowrap/);
+  // No halo ring or tile behind any intro bot.
+  assert.match(css, /\.team-intro \.bot-orbit\{display:none!important\}/);
+  assert.match(css, /\.team-intro \.node-platform\{display:none!important\}/);
 });
