@@ -272,3 +272,15 @@ test("agent room reuses rail with real-event feed and new-bill restore", () => {
   assert.match(app, /classList\.add\("agent-room-on"\)/);
   assert.match(app, /Front →/);
 });
+
+test("needs-you queue shows real question cards above Ask", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /Needs you/);
+  assert.ok(html.indexOf('id="needs-you"') < html.indexOf('id="agent-app"'));
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  for (const marker of ["Allow Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry agents"]) {
+    assert.ok(app.includes(marker), marker);
+  }
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /#needs-you\{[^}]*overflow-y:auto/);
+});

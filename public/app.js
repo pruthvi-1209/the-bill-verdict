@@ -10,6 +10,7 @@ export class App {
     version: 0, billText: "", claimMailsText: "", claimMails: null, policy: null, definitions: {}, notes: {}, flags: {},
     audit: null, grievance: "", sentLog: [], consentLog: [], activeTab: "Findings",
     workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
+    consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
   };
 
   static page = {
@@ -319,6 +320,13 @@ ${App.state.claimMailsText}`);
     };
     const onConsent = (e) => {
       const detail = e.detail || {};
+      App.state.consentWaiting = detail.phase === "waiting";
+      if (detail.phase !== "waiting") {
+        App.state.consentReceipt = detail.decision === "decline"
+          ? "Policy Desk declined — local maths used."
+          : "Policy Desk consent given.";
+      }
+      App.renderNeedsYou();
       handleEvent(detail.phase === "waiting"
         ? { type: "consent.waiting" }
         : { type: "consent.decision", decision: detail.decision });
@@ -428,7 +436,122 @@ ${App.state.claimMailsText}`);
     App.state.deskStates = desks;
     App.state.agentOutcome = agentOutcome(desks, { ...outcome, elapsedMs: Date.now() - started });
     if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Audit trail — New bill restores the start screen.`;
+    App.state.lastAgentContext = context;
+    App.renderNeedsYou();
     return outcome;
+  }
+
+  // Right rail question queue: cards only when a real decision/input is
+  // needed. Answers write to the same App state/audit trail.
+  static renderNeedsYou() {
+    const host = document.querySelector("#needs-you");
+    if (!host) return;
+    const a = App.state.audit;
+    const dismissed = App.state.dismissedQuestions;
+    const cards = [];
+    if (App.state.consentWaiting) cards.push({ id: "consent", title: "Allow Policy Desk?",
+      why: "Separate-origin peer checks policy rules. Aggregate amounts only, no personal details.",
+      body: `<div class="q-actions">
+        <button type="button" class="cta" data-consent-proxy="allow">Allow once</button>
+        <button type="button" data-consent-proxy="always">Always allow</button>
+        <button type="button" data-consent-proxy="decline">Decline</button></div>
+        <p class="q-note">This presses the actual consent card in Ask below.</p>` });
+    if (a) {
+      for (const l of a.lines.filter((x) => x.unclear && !App.state.definitions[x.id] && !App.state.flags[`line-${x.id}`])) {
+        cards.push({ id: `unclear-${l.id}`, title: `What is “${App.esc(l.label)}”?`,
+          why: `Line ${l.id} · ${App.inr(l.amount)}. We won't guess — your words go in the audit trail.`,
+          body: `<div class="chip-row">${[["Pharmacy item","Pharmacy"],["Doctor charge","Doctor charges"],["Lab test","Lab & diagnostics"],["Consumable","Consumables"],["Room / nursing","Nursing"]].map(([label,cat]) => `<button type="button" data-q-chip="${l.id}" data-category="${cat}" data-label="${label}">${label}</button>`).join("")}</div>
+            <input id="q-define-${l.id}" placeholder="Your words" aria-label="Define unclear line">
+            <div class="q-actions"><button type="button" class="cta" data-q-define="${l.id}">Save definition</button>
+            <button type="button" data-q-flag="${l.id}">Not mine — flag</button></div>` });
+      }
+      const email = App.state.hospitalEmailOverride || a.hospitalEmail;
+      if (a.questionable > 0 && !email && !dismissed.email) cards.push({ id: "email", title: "Hospital email?",
+        why: "Needed to open your mail app with the grievance. We never guess it.",
+        body: `<input id="q-email" type="email" placeholder="billing@hospital.example" aria-label="Hospital email">
+          <div class="q-actions"><button type="button" class="cta" data-q-email>Save email</button>
+          <button type="button" data-q-dismiss="email">Later</button></div>` });
+      const noPolicy = !a.policy?.sumInsured;
+      const noPrev = !a.policy?.previousClaimsDeclared && !(a.policy?.claimMails?.length);
+      if ((noPolicy || noPrev) && !dismissed.sharpen) cards.push({ id: "sharpen", title: noPolicy ? "Add your policy?" : "Previous claims?",
+        why: noPolicy ? "Policy terms sharpen payout maths beyond sample terms." : "Paid claim mails validate remaining cover.",
+        body: `<div class="q-actions"><button type="button" class="cta" data-q-sharpen>Add claim mails / policy</button>
+          <button type="button" data-q-dismiss="sharpen">Later</button></div>` });
+      if (a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", title: "Approve the grievance letter?",
+        why: "Nothing sends without your exact approval in the Action tab.",
+        body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
+          <button type="button" data-q-dismiss="approval">Later</button></div>` });
+      if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && !App.state.agentRunning) {
+        cards.push({ id: "retry", title: "Agents didn't finish. Retry?",
+          why: App.esc(App.state.agentOutcome),
+          body: `<div class="q-actions"><button type="button" class="cta" data-q-retry>Retry agents</button>
+            <button type="button" data-q-dismiss="retry">Keep code verdict</button></div>` });
+      }
+    }
+    const receipt = App.state.consentReceipt ? `<p class="q-receipt">✓ ${App.esc(App.state.consentReceipt)}</p>` : "";
+    if (!cards.length) {
+      host.innerHTML = `${receipt}<p class="q-empty">Nothing needs you.</p>`;
+      return;
+    }
+    const [first, ...rest] = cards;
+    host.innerHTML = `<p class="q-progress">1 of ${cards.length} needs you</p>
+      <article class="q-card"><h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
+      ${rest.length ? `<p class="q-next">Next: ${rest.map((c) => c.title).join(" · ")}</p>` : ""}${receipt}`;
+    host.querySelectorAll("[data-consent-proxy]").forEach((b) => b.onclick = () => {
+      const want = b.dataset.consentProxy;
+      const buttons = [...document.querySelectorAll("#ns-msgs .ns-consent-actions button")];
+      const match = buttons.filter((x) => {
+        const t = (x.textContent || "").trim().toLowerCase();
+        return want === "always" ? t.includes("always") : want === "decline" ? t.includes("decline") : (t.includes("allow") && !t.includes("always"));
+      }).pop();
+      if (match) match.click();
+      else document.querySelector("#ns-msgs .ns-consent")?.scrollIntoView({ block: "center" });
+    });
+    host.querySelectorAll("[data-q-chip]").forEach((b) => b.onclick = () => {
+      const input = host.querySelector(`#q-define-${b.dataset.qChip}`);
+      input.value = b.dataset.label; input.dataset.category = b.dataset.category; input.focus();
+    });
+    host.querySelectorAll("[data-q-define]").forEach((b) => b.onclick = () => {
+      const input = host.querySelector(`#q-define-${b.dataset.qDefine}`);
+      if (!input.value.trim()) return;
+      App.page.addNoteFlag({ target: b.dataset.qDefine, definition: input.value.trim(), category: input.dataset.category || "Miscellaneous" });
+      App.page.runAudit(); App.page.draftGrievance();
+    });
+    host.querySelectorAll("[data-q-flag]").forEach((b) => b.onclick = () => {
+      App.page.addNoteFlag({ target: `line-${b.dataset.qFlag}`, flag: true }); App.render();
+    });
+    const emailBtn = host.querySelector("[data-q-email]");
+    if (emailBtn) emailBtn.onclick = () => {
+      const value = host.querySelector("#q-email").value.trim();
+      if (!/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(value)) return;
+      App.state.hospitalEmailOverride = value;
+      if (App.state.audit) App.state.audit.hospitalEmail = value;
+      App.render();
+    };
+    host.querySelectorAll("[data-q-dismiss]").forEach((b) => b.onclick = () => {
+      App.state.dismissedQuestions[b.dataset.qDismiss] = true; App.renderNeedsYou();
+    });
+    const sharpen = host.querySelector("[data-q-sharpen]");
+    if (sharpen) sharpen.onclick = () => {
+      document.body.classList.remove("assistant-hidden");
+      const details = document.querySelector(".sharpen");
+      if (details) { details.open = true; details.scrollIntoView({ block: "center" }); }
+      document.querySelector("#claim-mail-files")?.focus();
+      if (window.matchMedia("(max-width: 820px)").matches) App.setView("check");
+    };
+    const review = host.querySelector("[data-q-review]");
+    if (review) review.onclick = () => {
+      App.state.activeTab = "Action"; App.render();
+      if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
+      document.querySelector("#grievance")?.focus();
+    };
+    const retry = host.querySelector("[data-q-retry]");
+    if (retry) retry.onclick = async () => {
+      if (!App.state.audit || App.state.agentRunning) return;
+      App.state.dismissedQuestions.retry = true;
+      await App.runRealAgents(App.state.audit, App.state.lastAgentContext || {});
+      App.render();
+    };
   }
 
   static render(mailto) {
@@ -549,7 +672,7 @@ ${App.state.claimMailsText}`);
         <details class="fold"><summary>Your notes & flags (${auditTrail.length})</summary>
         ${auditTrail.length ? `<ul class="audit-trail">${auditTrail.map((item) => `<li><strong>${App.esc(item.kind)}</strong><span>${App.esc(item.target)}</span><p>${App.esc(item.text)}</p></li>`).join("")}</ul>` : `<p class="muted">None yet.</p>`}</details>
         <h3 class="fold-h">Grievance</h3>
-        <label>Hospital email <input id="hospital-email" type="email" value="${App.esc(a.hospitalEmail || "")}"></label>
+        <label>Hospital email <input id="hospital-email" type="email" value="${App.esc(App.state.hospitalEmailOverride || a.hospitalEmail || "")}"></label>
         <textarea id="grievance" rows="9">${App.esc(App.state.grievance || "")}</textarea>
         <div class="action-footer">
         <label class="approval-check"><input type="checkbox" id="grievance-approved"> I approve this exact letter.</label>
@@ -570,6 +693,7 @@ ${App.state.claimMailsText}`);
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
     App.wireResult();
+    App.renderNeedsYou();
     
   }
 
@@ -684,6 +808,7 @@ ${App.state.claimMailsText}`);
   }
 
   static init() {
+    App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));
     const roadmap = document.querySelector("#roadmap-dialog");
     document.querySelector("#roadmap-btn")?.addEventListener("click", () => roadmap?.showModal());
