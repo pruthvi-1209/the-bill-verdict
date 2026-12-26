@@ -45,9 +45,47 @@ export function initialDeskState() {
   }]));
 }
 
-function cleanPreview(text, limit = 220) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
-  return clean.length > limit ? `${clean.slice(0, limit - 1)}…` : clean;
+// Agents sometimes write $ / Rs / INR for rupee amounts. This product is
+// rupee-only, so previews/feed always show ₹.
+export function normalizeCurrency(text) {
+  return String(text || "")
+    .replace(/\$\s?(?=[\d])/g, "₹")
+    .replace(/\b(?:Rs\.?|INR)\s?(?=[\d])/gi, "₹");
+}
+
+export function cleanPreview(text, limit = 340) {
+  const clean = normalizeCurrency(text).replace(/\s+/g, " ").trim();
+  if (clean.length <= limit) return clean;
+  const cut = clean.slice(0, limit);
+  const sentence = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  if (sentence > limit * 0.5) return cut.slice(0, sentence + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${cut.slice(0, space > 0 ? space : limit)}…`;
+}
+
+// Gate counters: total = every required question seen this run, cleared =
+// seen minus still-required. Dynamic cards (consent/retry) join the total
+// when they appear, so cleared can never exceed or lag the real queue.
+export function gateProgress(seen, currentIds) {
+  for (const id of currentIds) seen[id] = true;
+  const total = Object.keys(seen).length;
+  const left = currentIds.length;
+  return { total, left, cleared: Math.max(0, total - left) };
+}
+
+export function deskChipMark(state) {
+  return { done: "✓", failed: "✕ failed", declined: "— declined", skipped: "— skipped",
+    working: "… working", consent: "? consent", waiting: "· waiting" }[state] || "·";
+}
+
+// Terminal state from desk states, not the race that happened to fire first:
+// if every desk is done/declined, the run finished even if the front turn
+// errored or the page timeout fired afterwards.
+export function resolveOutcome(desks, status) {
+  if (status === "skipped" || status === "unavailable") return status;
+  const states = DESKS.map((d) => desks[d.key].state);
+  if (states.every((s) => s === "done" || s === "declined")) return "completed";
+  return status;
 }
 
 // Reduce one real stream/consent event into desk state + a feed line.
@@ -174,8 +212,8 @@ export function missingDesks(desks) {
   return DESKS.filter((d) => ["waiting", "failed"].includes(desks[d.key].state)).map((d) => d.key);
 }
 
-export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCount = 0, only = null } = {}) {
-  const all = mode === "claim-mails" ? ["claim", "bill", "policy", "rights"] : ["bill", "policy", "claim", "rights"];
+export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCount = 0, only = null, exclude = [] } = {}) {
+  const all = (mode === "claim-mails" ? ["claim", "bill", "policy", "rights"] : ["bill", "policy", "claim", "rights"]).filter((k) => !exclude.includes(k));
   const keys = only?.length ? all.filter((k) => only.includes(k)) : all;
   const retry = Boolean(only?.length);
   return [
@@ -196,6 +234,7 @@ export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCo
 export function agentOutcome(desks, { status, elapsedMs = 0, error = "" } = {}) {
   const secs = Math.max(1, Math.round(elapsedMs / 1000));
   if (status === "skipped") return "Agents skipped by you — code verdict ready.";
+  status = resolveOutcome(desks, status);
   if (status === "timeout") return "Agents could not finish in time — code verdict ready.";
   if (status === "failed") return `Agents could not finish${error ? ` (${cleanPreview(error, 90)})` : ""} — code verdict ready.`;
   if (status === "unavailable") return "Agents unavailable — code verdict ready.";

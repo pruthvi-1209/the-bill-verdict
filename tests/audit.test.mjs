@@ -278,7 +278,7 @@ test("needs-you queue shows real question cards above Ask", () => {
   assert.match(html, /Needs you/);
   assert.ok(html.indexOf('id="needs-you"') < html.indexOf('id="agent-app"'));
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  for (const marker of ["Allow Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry agents"]) {
+  for (const marker of ["Allow Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry failed desks"]) {
     assert.ok(app.includes(marker), marker);
   }
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
@@ -293,4 +293,101 @@ test("verdict and Ask are gated until required questions clear", () => {
   assert.match(app, /cleared ·/);
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /body\.questions-gate #agent-app/);
+});
+
+test("primary buttons are blue with white text, never white-on-white", () => {
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.q-actions button\.cta[^{]*\{background:var\(--blue\);color:#fff/);
+  assert.match(css, /\.row button\.cta/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  for (const label of ["Allow once", "Save definition", "Review exact letter", "Retry failed desks"]) {
+    assert.ok(app.includes(`class="cta"`), label);
+    assert.ok(app.includes(label), label);
+  }
+});
+
+test("gate counters track dynamic required questions", async () => {
+  const { gateProgress } = await import("../public/agent-orchestration.js");
+  const seen = {};
+  assert.deepEqual(gateProgress(seen, ["consent", "unclear-14"]), { total: 2, left: 2, cleared: 0 });
+  assert.deepEqual(gateProgress(seen, ["unclear-14"]), { total: 2, left: 1, cleared: 1 });
+  // Retry card appears later: total grows, cleared stays truthful.
+  assert.deepEqual(gateProgress(seen, ["retry"]), { total: 3, left: 1, cleared: 2 });
+  assert.deepEqual(gateProgress(seen, []), { total: 3, left: 0, cleared: 3 });
+});
+
+test("feed currency is rupees and previews do not truncate mid-sentence", async () => {
+  const { normalizeCurrency, cleanPreview, deskChipMark } = await import("../public/agent-orchestration.js");
+  assert.equal(normalizeCurrency("Questionable $23,194 of Rs. 1,67,364 (INR 62,364)"), "Questionable ₹23,194 of ₹1,67,364 (₹62,364)");
+  const long = `${"Evidence sentence one is complete. ".repeat(6)}Trailing partial thought that keeps going and going without ending`;
+  const preview = cleanPreview(long, 200);
+  assert.ok(preview.endsWith("."), preview);
+  assert.equal(deskChipMark("failed"), "✕ failed");
+  assert.equal(deskChipMark("declined"), "— declined");
+  assert.equal(deskChipMark("done"), "✓");
+});
+
+test("terminal outcome: done/declined desks beat timeout or front error", async () => {
+  const { initialDeskState, resolveOutcome, agentOutcome, orchestrationPrompt } =
+    await import("../public/agent-orchestration.js");
+  const desks = initialDeskState();
+  desks.bill.state = "done"; desks.claim.state = "done";
+  desks.rights.state = "done"; desks.policy.state = "declined";
+  assert.equal(resolveOutcome(desks, "timeout"), "completed");
+  assert.equal(resolveOutcome(desks, "failed"), "completed");
+  assert.match(agentOutcome(desks, { status: "timeout", elapsedMs: 75000 }), /finished in 75s · Policy Desk declined/);
+  desks.claim.state = "failed";
+  assert.equal(resolveOutcome(desks, "timeout"), "timeout");
+  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 5000 }), /Claim Desk failed/);
+  // Declined Policy is excluded from later runs for the same bill.
+  const prompt = orchestrationPrompt({ mode: "claim-mails", exclude: ["policy"] });
+  assert.doesNotMatch(prompt, /policy_desk partner/);
+  assert.match(prompt, /exactly 3 parallel/);
+});
+
+test("reveal waits for agents or explicit fallback; new bill fully resets", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /agentRunning && !App\.state\.fallbackChosen/);
+  assert.match(app, /fallbackChosen = true; resolveSkip/);
+  assert.match(app, /policyDeclined = true/);
+  assert.match(app, /Agents working — any question for you will appear here/);
+  assert.match(app, /static resetSession\(\)/);
+  assert.match(app, /resetQuestionState\(\)/);
+  assert.match(app, /fresh: true/);
+  assert.match(app, /ns-newchat/);
+});
+
+test("proxy rotates free models on 429 and never allows paid models", async () => {
+  const { onRequestPost, modelCandidates, FREE_FALLBACKS } =
+    await import("../functions/api/llm/chat/completions.js");
+  assert.ok(FREE_FALLBACKS.every((m) => m === "openrouter/free" || m.endsWith(":free")));
+  assert.deepEqual(modelCandidates("openrouter/free")[0], "openrouter/free");
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const model = JSON.parse(init.body).model;
+    calls.push(model);
+    if (calls.length < 3) return new Response('{"error":"rate limited"}', { status: 429 });
+    return new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const res = await onRequestPost({
+      request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+        method: "POST", body: JSON.stringify({ model: "openrouter/free", messages: [] }),
+      }),
+      env: { OPENROUTER_API_KEY: "test-key-not-real" },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every((m) => m === "openrouter/free" || m.endsWith(":free")));
+    const paid = await onRequestPost({
+      request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+        method: "POST", body: JSON.stringify({ model: "openai/gpt-4o", messages: [] }),
+      }),
+      env: { OPENROUTER_API_KEY: "test-key-not-real" },
+    });
+    assert.equal(paid.status, 403);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
