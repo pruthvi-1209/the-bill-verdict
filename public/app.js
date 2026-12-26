@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatarSvg } from "./agent-orchestration.js";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -242,7 +242,7 @@ ${App.state.claimMailsText}`);
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       <div class="work-desks">
         ${DESKS.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
-          <span class="work-avatar" data-key="${d.key}" role="img" aria-label="${d.person}, ${d.desk} bot avatar">${botAvatarSvg(d.key)}</span>
+          <span class="work-avatar" data-key="${d.key}" role="img" aria-label="${d.person}, ${d.desk} bot avatar">${botAvatar(d.key)}</span>
           <div class="work-desk-main">
             <div class="work-desk-top"><strong>${d.name}</strong><span class="work-status">Waiting</span></div>
             <p class="work-action">${App.esc(d.waiting)}</p>
@@ -298,7 +298,7 @@ ${App.state.claimMailsText}`);
         li.className = "chat-msg chat-typing";
         li.dataset.key = d.key;
         li.setAttribute("aria-label", state === "consent" ? `${d.name} waiting for your OK` : `${d.name} is working`);
-        li.innerHTML = `<span class="team-avatar" data-key="${d.key}" aria-hidden="true">${botAvatarSvg(d.key)}</span>
+        li.innerHTML = `<span class="team-avatar" data-key="${d.key}" aria-hidden="true">${botAvatar(d.key)}</span>
           <div class="chat-bubble typing-bubble"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>${state === "consent" ? `<span class="typing-note">waiting for your OK</span>` : ""}</div>`;
         roomFeed.appendChild(li);
       }
@@ -342,7 +342,7 @@ ${App.state.claimMailsText}`);
       const li = document.createElement("li");
       li.className = `chat-msg from-${key === "front" ? "front" : "desk"} kind-${item.kind || "step"}${grouped ? " grouped" : ""}`;
       li.dataset.key = key;
-      li.innerHTML = `<span class="team-avatar" data-key="${key}" aria-hidden="true">${botAvatarSvg(key)}</span>
+      li.innerHTML = `<span class="team-avatar" data-key="${key}" aria-hidden="true">${botAvatar(key)}</span>
         <div class="chat-main">
           <p class="chat-meta"><strong>${App.esc(item.who)}</strong><span class="chat-role">${App.esc(member.role)}</span><time>${secs}s</time>${item.kind === "assign" && item.to ? `<span class="chat-to">Maya → ${App.esc(memberOf(item.to).person)}</span>` : ""}</p>
           <div class="chat-bubble"><p>${App.esc(item.text)}</p>${substeps}${chips ? `<div class="chat-chips">${chips}</div>` : ""}${details}</div>
@@ -682,7 +682,7 @@ ${App.state.claimMailsText}`);
       ? `${gate.cleared} of ${gate.total} cleared · ${gate.left} required left`
       : `1 of ${cards.length} needs you`;
     host.innerHTML = `<p class="q-progress">${progress}</p>
-      <article class="q-card">${first.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${first.asker}" aria-hidden="true">${botAvatarSvg(first.asker)}</span><span>${teamMember(first.asker).name} asks</span></p>` : ""}<h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
+      <article class="q-card">${first.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${first.asker}" aria-hidden="true">${botAvatar(first.asker)}</span><span>${teamMember(first.asker).name} asks</span></p>` : ""}<h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
       ${rest.length ? `<p class="q-next">Next: ${rest.map((c) => c.title).join(" · ")}</p>` : ""}${receipt}`;
     host.querySelectorAll("[data-consent-proxy]").forEach((b) => b.onclick = () => {
       const want = b.dataset.consentProxy;
@@ -1076,7 +1076,7 @@ ${App.state.claimMailsText}`);
       if (stage) stage.dataset.selected = key;
       chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.introQ === topic)));
       const avatar = document.querySelector("#intro-avatar");
-      if (avatar) { avatar.dataset.key = key; avatar.innerHTML = botAvatarSvg(key); avatar.setAttribute("aria-label", `${member.person}, ${member.desk} bot avatar`); }
+      if (avatar) { avatar.dataset.key = key; avatar.innerHTML = botAvatar(key); avatar.setAttribute("aria-label", `${member.person}, ${member.desk} bot avatar`); }
       const speaker = document.querySelector("#intro-speaker");
       if (speaker) speaker.textContent = member.name;
       const role = document.querySelector("#intro-speaker-role");
@@ -1098,7 +1098,7 @@ ${App.state.claimMailsText}`);
   static hydrateBotAvatars() {
     document.querySelectorAll(".team-avatar[data-key]").forEach((el) => {
       const status = el.querySelector("i")?.outerHTML || "";
-      el.innerHTML = botAvatarSvg(el.dataset.key) + status;
+      el.innerHTML = botAvatar(el.dataset.key) + status;
     });
   }
 

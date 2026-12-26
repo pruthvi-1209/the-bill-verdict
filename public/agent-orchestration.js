@@ -26,37 +26,21 @@ export function teamMember(key) {
   return TEAM.find((m) => m.key === key) || TEAM[0];
 }
 
-// One cute premium bot family: rounded head, antenna, dark face screen,
-// smile and cheeks, with a role badge (headset/star, receipt, shield,
-// rupee coin, scales). Inline SVG, no image assets. Decorative by
-// default; pass { label: true } for a standalone accessible avatar.
-const BOT_BADGES = {
-  front: '<path d="M36 30.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z" fill="#fff"/>',
-  bill: '<rect x="32.4" y="30.8" width="7.2" height="9.6" rx="1.2" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M34.4 34h3.2M34.4 36.6l1.4 1.4 2.2-2.4" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
-  policy: '<path d="M36 30.7l4 1.5v3.2c0 2.7-1.7 4.5-4 5.6-2.3-1.1-4-2.9-4-5.6v-3.2z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M34.2 35.8l1.3 1.3 2.4-2.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
-  claim: '<circle cx="36" cy="36" r="4.6" fill="none" stroke="#fff" stroke-width="1.5"/><text x="36" y="39.4" text-anchor="middle" font-size="8" font-weight="700" fill="#fff">₹</text>',
-  rights: '<path d="M36 31v8.4M32.8 33h6.4M32.8 33l-1.7 3.4h3.4zM39.2 33l-1.7 3.4h3.4zM33.6 40.4h4.8" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+// User-selected "A Standard" artwork: sleek white humanoid robots with a
+// dark visor, blue eyes and role accessories, cropped from the approved
+// sample sheet into transparent WebP assets (no labels/text).
+export const AVATAR_ASSETS = {
+  front: "assets/avatars/maya.svg",
+  bill: "assets/avatars/bina.svg",
+  policy: "assets/avatars/pia.svg",
+  claim: "assets/avatars/clara.svg",
+  rights: "assets/avatars/rhea.svg",
 };
 
-export function botAvatarSvg(key, { label = false } = {}) {
+export function botAvatar(key, { label = false } = {}) {
   const m = teamMember(key);
-  const headset = key === "front"
-    ? '<path d="M13.5 23a10.5 10.5 0 0 1 21 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="10.8" y="21.5" width="4.4" height="7" rx="2.2" fill="currentColor"/><rect x="32.8" y="21.5" width="4.4" height="7" rx="2.2" fill="currentColor"/><path d="M34.8 28.5c0 2.4-1.8 3.6-4.3 3.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="29.8" cy="32.5" r="1.5" fill="currentColor"/>'
-    : "";
-  const a11y = label
-    ? `role="img" aria-label="${m.person}, ${m.desk} bot avatar"`
-    : 'aria-hidden="true" focusable="false"';
-  return `<svg class="bot-avatar" data-bot="${m.key}" viewBox="0 0 48 48" ${a11y}>`
-    + '<path d="M24 6v5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="24" cy="4.6" r="2.6" fill="currentColor"/>'
-    + '<rect x="7.6" y="20" width="4" height="9" rx="2" fill="currentColor" opacity=".45"/><rect x="36.4" y="20" width="4" height="9" rx="2" fill="currentColor" opacity=".45"/>'
-    + '<rect x="11" y="11" width="26" height="26" rx="9.5" fill="#fff"/>'
-    + '<rect x="15" y="15.5" width="18" height="15" rx="6.5" fill="#172033"/>'
-    + '<circle cx="20.4" cy="21.6" r="1.9" fill="#7dd3fc"/><circle cx="27.6" cy="21.6" r="1.9" fill="#7dd3fc"/>'
-    + '<path d="M20.6 26.2c1 1.3 2.2 2 3.4 2s2.4-.7 3.4-2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>'
-    + '<circle cx="17.4" cy="25.4" r="1.7" fill="#fda4af" opacity=".75"/><circle cx="30.6" cy="25.4" r="1.7" fill="#fda4af" opacity=".75"/>'
-    + headset
-    + `<circle cx="36" cy="36" r="8" fill="currentColor" stroke="#fff" stroke-width="2.2"/>${BOT_BADGES[m.key] || ""}`
-    + "</svg>";
+  const alt = label ? `${m.person}, ${m.desk} bot avatar` : "";
+  return `<img class="bot-avatar" data-bot="${m.key}" src="${AVATAR_ASSETS[m.key]}" alt="${alt}" loading="lazy" decoding="async">`;
 }
 
 // Landing team intro. Static role copy, clearly labelled as an introduction:

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance } from "../public/audit.js";
 import { groupPdfTextItems } from "../public/pdf-text.js";
 
@@ -524,7 +524,7 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.intro-member\[aria-pressed=true\]/);
   assert.match(css, /\.intro-bubble\{/);
-  // Dark network stage: Maya centre, desks at nodes, glowing links.
+  // Light network stage: Maya centre, desks at nodes, soft blue links (no black stage).
   assert.match(html, /id="team-stage" data-selected="front"/);
   for (const node of ["node-front", "node-bill", "node-policy", "node-claim", "node-rights"]) {
     assert.ok(html.includes(node), node);
@@ -541,7 +541,7 @@ test("landing is an interactive team intro, no sample numbers", async () => {
 });
 
 test("agents have role-matching names and bot avatars everywhere", async () => {
-  const { TEAM, DESKS, TEAM_INTRO, botAvatarSvg, teamMember } =
+  const { TEAM, DESKS, TEAM_INTRO, botAvatar, AVATAR_ASSETS, teamMember } =
     await import("../public/agent-orchestration.js");
   assert.deepEqual(TEAM.map((m) => [m.person, m.desk]), [
     ["Maya", "Manager (Front Desk)"], ["Bina", "Bill Desk"], ["Pia", "Policy Desk"],
@@ -552,14 +552,14 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
   for (const m of TEAM) {
     assert.equal(m.name, `${m.person} · ${m.desk}`);
     assert.match(TEAM_INTRO[m.key].intro, new RegExp(`I'm ${m.person}`));
-    const svg = botAvatarSvg(m.key, { label: true });
-    assert.match(svg, /class="bot-avatar"/);
-    assert.ok(svg.includes(`aria-label="${m.person}, ${m.desk} bot avatar"`));
-    assert.match(svg, /<rect x="11" y="11" width="26" height="26" rx="9\.5"/); // bot head
-    assert.match(svg, /<circle cx="36" cy="36" r="8"/); // role badge
+    const img = botAvatar(m.key, { label: true });
+    assert.match(img, /class="bot-avatar"/);
+    assert.ok(img.includes(`alt="${m.person}, ${m.desk} bot avatar"`));
+    assert.ok(img.includes(`src="${AVATAR_ASSETS[m.key]}"`));
+    assert.ok(existsSync(new URL(`../public/${AVATAR_ASSETS[m.key]}`, import.meta.url)), AVATAR_ASSETS[m.key]);
   }
-  assert.match(botAvatarSvg("front"), /M13\.5 23a10\.5/); // headset
-  assert.match(botAvatarSvg("claim"), /₹/); // rupee coin
+  assert.equal(AVATAR_ASSETS.front, "assets/avatars/maya.svg"); // A Standard headset Maya
+  assert.equal(AVATAR_ASSETS.claim, "assets/avatars/clara.svg"); // rupee-coin Clara
   assert.equal(teamMember("policy").person, "Pia");
   assert.equal(TEAM_INTRO.front.intro,
     "I'm Maya, your manager. I assign the team, collect your answers, and give one verdict.");
@@ -567,11 +567,13 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
   for (const name of ["Maya", "Bina", "Pia", "Clara", "Rhea"]) assert.ok(html.includes(name), name);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /hydrateBotAvatars\(\)/);
-  assert.match(app, /botAvatarSvg\(d\.key\)/);
+  assert.match(app, /botAvatar\(d\.key\)/);
   assert.match(app, /q-asker/);
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.bot-avatar\{/);
-  assert.match(css, /--bot-bg/);
+  assert.match(css, /\.bot-avatar\{[^}]*object-fit:cover/);
+  assert.match(css, /\.intro-member \.bot-avatar\{object-fit:contain/);
+  assert.match(css, /linear-gradient\(165deg,#ffffff/); // light stage, no black
+  assert.doesNotMatch(css, /linear-gradient\(165deg,#0b1226/);
 });
 
 test("Ask is Chat with Maya; gate/landing visibility and feed dedupe", () => {
