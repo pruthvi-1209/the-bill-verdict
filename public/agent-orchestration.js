@@ -51,11 +51,10 @@ export function botStateFor(state) {
 export function botAvatar(key, { label = false } = {}) {
   const m = teamMember(key);
   const alt = label ? `${m.desk} bot avatar` : "";
-  // Decorative state layers (ring/orbit, speech wave, status badge) are
+  // Decorative state layers (ring/orbit, status badge) are
   // shown/hidden purely by the container's data-bot-state in CSS.
   return `<span class="bot-face"><img class="bot-avatar" data-bot="${m.key}" src="${AVATAR_ASSETS[m.key]}" alt="${alt}" loading="lazy" decoding="async">`
     + `<span class="bot-orbit" aria-hidden="true"></span>`
-    + `<span class="bot-wave" aria-hidden="true"><i></i><i></i><i></i></span>`
     + `<span class="bot-badge" aria-hidden="true"></span></span>`;
 }
 

@@ -705,13 +705,14 @@ test("bot state animations: listening/working/talking/done/failed/declined from 
   assert.equal(botStateFor("declined"), "declined");
   assert.equal(botStateFor("skipped"), "declined");
   const avatar = botAvatar("bill");
-  for (const layer of ["bot-face", "bot-orbit", "bot-wave", "bot-badge"]) assert.ok(avatar.includes(layer), layer);
+  for (const layer of ["bot-face", "bot-orbit", "bot-badge"]) assert.ok(avatar.includes(layer), layer);
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  for (const kf of ["bot-listen", "bot-work", "bot-talk", "bot-done-pop", "bot-shake", "bot-ring-pulse", "bot-orbit-spin", "bot-wave-bar", "bot-platform-pulse"]) {
+  for (const kf of ["bot-listen", "bot-work", "bot-talk", "bot-done-pop", "bot-shake", "bot-ring-pulse", "bot-orbit-spin", "bot-platform-pulse"]) {
     assert.ok(css.includes(`@keyframes ${kf}`), kf);
   }
   assert.match(css, /\[data-bot-state=working\] \.bot-orbit\{[^}]*bot-orbit-spin/);
-  assert.match(css, /\[data-bot-state=talking\] \.bot-wave\{opacity:1/);
+  assert.ok(!css.includes("bot-wave"), "no blue talking wave bars");
+  assert.ok(!avatar.includes("bot-wave"), "no bot-wave markup");
   assert.match(css, /\[data-bot-state=done\] \.bot-badge::before\{content:"✓"\}/);
   assert.match(css, /\[data-bot-state=failed\] \.bot-face\{animation:bot-shake/);
   assert.match(css, /\[data-bot-state=declined\] \.bot-face\{[^}]*grayscale/);
@@ -933,8 +934,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226t/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226t/);
+  assert.match(html, /styles\.css\?v=20261226u/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226u/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +982,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226t"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226u"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1032,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226t"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226t/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226u"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226u/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);

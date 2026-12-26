@@ -332,7 +332,7 @@ ${App.state.claimMailsText}`);
         li.dataset.key = d.key;
         li.setAttribute("aria-label", state === "consent" ? `${d.name} waiting for your OK` : `${d.name} is working`);
         li.innerHTML = `<span class="team-avatar" data-key="${d.key}" data-bot-state="${state === "consent" ? "consent" : "talking"}" aria-hidden="true">${botAvatar(d.key)}</span>
-          <div class="chat-bubble typing-bubble">${state === "consent" ? "" : `<span class="bot-wave" aria-hidden="true"><i></i><i></i><i></i></span>`}<span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>${state === "consent" ? `<span class="typing-note">waiting for your OK</span>` : ""}</div>`;
+          <div class="chat-bubble typing-bubble"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>${state === "consent" ? `<span class="typing-note">waiting for your OK</span>` : ""}</div>`;
         roomFeed.appendChild(li);
       }
       scrollChat();

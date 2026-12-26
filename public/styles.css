@@ -582,8 +582,6 @@ body.agent-room-on .agent-room-feed{min-height:120px}
 .bot-orbit::before,.bot-orbit::after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:var(--blue)}
 .bot-orbit::before{top:-4px;left:50%;margin-left:-3.5px}
 .bot-orbit::after{bottom:-4px;left:50%;margin-left:-3.5px;background:#30d158}
-.bot-wave{position:absolute;right:-9px;bottom:14%;z-index:4;display:flex;align-items:flex-end;gap:2.5px;height:16px;opacity:0;transform:scale(.6);transition:opacity .2s,transform .2s;pointer-events:none}
-.bot-wave i{width:3.5px;border-radius:3px;background:var(--blue);height:6px}
 .bot-badge{position:absolute;top:-5px;right:-5px;z-index:5;width:19px;height:19px;border-radius:50%;display:grid;place-items:center;
   font-size:11px;font-weight:800;color:#fff;background:#aeaeb2;border:2px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.18);
   opacity:0;transform:scale(.4);transition:opacity .2s,transform .25s cubic-bezier(.2,1.6,.4,1);pointer-events:none}
@@ -600,14 +598,10 @@ body.agent-room-on .agent-room-feed{min-height:120px}
 [data-bot-state=working] .bot-face{animation:bot-work .95s ease-in-out infinite}
 [data-bot-state=working] .bot-orbit{border:2px dashed rgba(0,113,227,.55);opacity:1;animation:bot-orbit-spin 2.4s linear infinite}
 .work-desk[data-state=working] .work-avatar,.team-members li[data-state=working] .team-avatar{animation:bot-platform-pulse 1.6s ease-in-out infinite}
-/* Talking: rhythmic nod + speech-wave bars */
+/* Talking: rhythmic nod */
 [data-bot-state=talking] .bot-face{animation:bot-talk .72s ease-in-out infinite}
 [data-bot-state=talking] .bot-orbit{border-color:rgba(0,113,227,.28);animation:bot-ring-pulse 1.5s ease-out infinite}
 [data-bot-state=talking] .bot-orbit::before,[data-bot-state=talking] .bot-orbit::after{display:none}
-[data-bot-state=talking] .bot-wave{opacity:1;transform:scale(1)}
-[data-bot-state=talking] .bot-wave i{animation:bot-wave-bar .62s ease-in-out infinite}
-[data-bot-state=talking] .bot-wave i:nth-child(2){animation-delay:.14s}
-[data-bot-state=talking] .bot-wave i:nth-child(3){animation-delay:.28s}
 /* Done: happy jump/pop once, check badge scales in, green-gold glow, then calm */
 [data-bot-state=done] .bot-face{animation:bot-done-pop .75s cubic-bezier(.2,1.4,.4,1) both,bot-listen 3.6s ease-in-out .75s infinite}
 [data-bot-state=done] .bot-orbit{border-color:rgba(48,209,88,.55);box-shadow:0 0 0 3px rgba(255,204,0,.22),0 0 16px rgba(48,209,88,.35);opacity:1}
@@ -629,24 +623,16 @@ body.agent-room-on .agent-room-feed{min-height:120px}
 @keyframes bot-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-4px) rotate(-2deg)}45%{transform:translateX(4px) rotate(2deg)}70%{transform:translateX(-3px)}90%{transform:translateX(2px)}}
 @keyframes bot-ring-pulse{0%{opacity:.85;transform:scale(.94)}70%{opacity:.15;transform:scale(1.12)}100%{opacity:0;transform:scale(1.16)}}
 @keyframes bot-orbit-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
-@keyframes bot-wave-bar{0%,100%{height:5px}50%{height:15px}}
 @keyframes bot-platform-pulse{0%,100%{box-shadow:0 0 0 3px rgb(0 113 227/.18),0 6px 18px rgb(0 0 0/.10)}50%{box-shadow:0 0 0 7px rgb(0 113 227/.30),0 8px 22px rgb(0 0 0/.14)}}
 /* Landing: selected bot listens attentively — lean + pulsing platform ring;
    speaker avatar talks while its bubble text is fresh. */
 .intro-member[aria-pressed=true] .node-platform{animation:platform-breathe 4.6s ease-in-out infinite,bot-platform-ring 2.4s ease-out infinite}
 .intro-member .bot-orbit{inset:-3% -9%}
 .intro-member .bot-badge{width:24px;height:24px;font-size:13px;top:2px;right:0}
-.intro-member .bot-wave{right:-4px;bottom:22%;height:22px}
-.intro-member .bot-wave i{width:4.5px}
 @keyframes bot-platform-ring{0%{box-shadow:0 0 0 1.5px rgba(0,113,227,.45)}70%{box-shadow:0 0 0 14px rgba(0,113,227,0)}100%{box-shadow:0 0 0 14px rgba(0,113,227,0)}}
-/* Typing bubble carries the speech wave while a desk is composing its report */
-.typing-bubble .bot-wave{position:static;opacity:1;transform:none;height:15px}
-.typing-bubble .bot-wave i{animation:bot-wave-bar .62s ease-in-out infinite}
-.typing-bubble .bot-wave i:nth-child(2){animation-delay:.14s}
-.typing-bubble .bot-wave i:nth-child(3){animation-delay:.28s}
 @media(prefers-reduced-motion:reduce){
-  [data-bot-state] .bot-face,[data-bot-state] .bot-orbit,[data-bot-state] .bot-wave i,
-  .typing-bubble .bot-wave i,.intro-member[aria-pressed=true] .node-platform,
+  [data-bot-state] .bot-face,[data-bot-state] .bot-orbit,
+  .intro-member[aria-pressed=true] .node-platform,
   .work-desk[data-state=working] .work-avatar,.team-members li[data-state=working] .team-avatar{animation:none!important}
   [data-bot-state] .bot-badge{transition:none}
 }
@@ -924,7 +910,7 @@ body.assistant-hidden:not(.agent-room-on) .team-stage{width:min(820px,100%);marg
 .intro-member .bot-avatar,.intro-panel .intro-speaker-avatar .bot-avatar{filter:none}
 /* No constant movement: idle float/sway/breathe/selected-swing removed.
    Only meaningful feedback stays — status dot/glow, working orbit,
-   talking wave, done check pop, failed shake. */
+   done check pop, failed shake. */
 .intro-member .team-avatar,.node-front .team-avatar,
 .intro-member[aria-pressed=true] .team-avatar,.node-platform,
 .intro-member[aria-pressed=true] .node-platform,
