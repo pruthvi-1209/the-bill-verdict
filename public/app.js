@@ -827,7 +827,10 @@ ${App.state.claimMailsText}`);
   // Suggestion chips answer locally from code evidence: never a dead click,
   // never blocked by provider quota or a settling background turn.
   static managerLocalAnswer(kind) {
-    const a = App.state.audit || (typeof window !== "undefined" ? window.__billVerdictAudit : null);
+    let a = App.state.audit || (typeof window !== "undefined" ? window.__billVerdictAudit : null);
+    if (!a && typeof sessionStorage !== "undefined") {
+      try { a = JSON.parse(sessionStorage.getItem("billVerdictAudit") || "null"); } catch {}
+    }
     if (!a) return "Upload a bill first — then I can answer from its evidence.";
     if (kind === "questionable") {
       const q = a.findings.filter((f) => f.verdict === "questionable");
@@ -977,6 +980,8 @@ ${App.state.claimMailsText}`);
       App.maybeReveal();
     });
     host.querySelectorAll("[data-q-flag]").forEach((b) => b.onclick = () => {
+      if (b.disabled) return;
+      b.disabled = true; b.textContent = "Flagged ✓"; b.setAttribute("aria-pressed", "true");
       App.page.addNoteFlag({ target: `line-${b.dataset.qFlag}`, flag: true }); App.maybeReveal();
     });
     const emailBtn = host.querySelector("[data-q-email]");
@@ -1024,6 +1029,10 @@ ${App.state.claimMailsText}`);
             if (value === null) continue;
             const match = [...host.querySelectorAll(`[${attr}]`)].find((x) => x.getAttribute(attr) === value && (attr !== "data-q-chip" || x.dataset.label === b.dataset.label));
             if (attr === "data-q-chip" && inlineInput) { inlineInput.value = b.dataset.label; inlineInput.dataset.category = b.dataset.category; inlineInput.focus(); return; }
+            if (attr === "data-q-flag") {
+              if (b.disabled) return;
+              b.disabled = true; b.textContent = "Flagged ✓"; b.setAttribute("aria-pressed", "true");
+            }
             match?.click();
             return;
           }
@@ -1053,6 +1062,11 @@ ${App.state.claimMailsText}`);
     const out = document.querySelector("#result");
     if (!a || !out) return;
     App.setVerdictRevealed(true);
+    if (typeof window !== "undefined") {
+      window.__billVerdictAudit = a;
+      try { sessionStorage.setItem("billVerdictAudit", JSON.stringify(a)); } catch {}
+    }
+    App.initManagerChips(); // rebind if DOM was replaced; idempotent
     const conf = a.confidence;
     const tabs = ["Findings", "Bill", "Insurance", "Claim", "Action"];
     if (!tabs.includes(App.state.activeTab)) App.state.activeTab = "Findings";
@@ -1334,7 +1348,7 @@ ${App.state.claimMailsText}`);
     s.workRun++; // invalidate any in-flight run's feed/timer
     App.resetQuestionState();
     s.billText = ""; s.claimMailsText = ""; s.claimMails = null; s.policy = null;
-    s.audit = null; if (typeof window !== "undefined") window.__billVerdictAudit = null; s.sourceLabel = ""; s.lastAgentContext = null;
+    s.audit = null; if (typeof window !== "undefined") window.__billVerdictAudit = null; try { sessionStorage.removeItem("billVerdictAudit"); } catch {} s.sourceLabel = ""; s.lastAgentContext = null;
     s.agentRunning = false; s.agentTurnEnded = false; s.suppressRender = false;
     s.gateActive = false; s.billFingerprint = ""; s.runStartedAt = 0; s.quotaExhausted = false; s.assistantMode = null;
     if (typeof document === "undefined") return;

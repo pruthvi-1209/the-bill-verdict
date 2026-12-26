@@ -1159,3 +1159,8 @@ body.verdict-revealed .assistant{position:sticky;top:70px;height:calc(100dvh - 9
   .team-strip .team-member-name{font-size:11.5px}
   body.verdict-revealed .app-shell{padding:12px}
 }
+
+/* Stray dot fix: no status dot / orbit dots inside intro. */
+.team-intro[data-mode=intro] .status-dot{display:none!important}
+.team-intro .bot-orbit::before,.team-intro .bot-orbit::after{display:none!important}
+button[data-q-flag]:disabled{opacity:.55;cursor:default}
