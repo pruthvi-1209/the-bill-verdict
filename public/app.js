@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226y";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226y";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226z";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226z";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -459,7 +459,8 @@ ${App.state.claimMailsText}`);
     syncTeam();
     const handleEvent = (event) => {
       if (terminalReleased) return; // background zombie events never mutate a released verdict
-      if (/free-models-per-day|daily quota|quota|resource_exhausted|rate.?limit/i.test(`${event.error || ""} ${event.resultPreview || ""}`)) App.state.quotaExhausted = true;
+      // One provider's quota event is not exhaustion: proxy fallbacks may
+      // still answer. Quota is set only on terminal turn failure.
       const { key, feed: item } = applyAgentEvent(desks, event);
       if (key && key !== "front") paintDesk(key);
       // Evidence chips ride on the desk's own report bubble, from the same
@@ -582,7 +583,7 @@ ${App.state.claimMailsText}`);
               addFeed({ who: "Manager", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks).filter((k) => !only || only.includes(k));
-            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started - (App.state.consentWaitMs || 0) < 12000) { // daily quota: retrying only burns calls
+            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started - (App.state.consentWaitMs || 0) < 22000) { // daily quota: retrying only burns calls
               addFeed({ who: "Manager", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
@@ -598,7 +599,7 @@ ${App.state.claimMailsText}`);
               lockChat(false);
             }
           });
-          // 28s of agent work, not wall time: consent pause truly pauses
+          // 40s of agent work, not wall time: consent pause truly pauses
           // the deadline while the user decides.
           const deadline = new Promise((resolve) => {
             let activeMs = 0; let last = Date.now(); let resetSeen = App.state.agentBudgetResetAt || 0;
@@ -607,7 +608,7 @@ ${App.state.claimMailsText}`);
               if ((App.state.agentBudgetResetAt || 0) > resetSeen) { resetSeen = App.state.agentBudgetResetAt; activeMs = 0; last = now; return; }
               if (!App.state.consentWaiting && !window.__billVerdictConsentWaiting) activeMs += now - last;
               last = now;
-              if (activeMs >= 28000) { clearInterval(tick); resolve("timeout"); }
+              if (activeMs >= 40000) { clearInterval(tick); resolve("timeout"); }
             }, 250);
             turn.finally(() => clearInterval(tick));
           });
@@ -1113,6 +1114,19 @@ ${App.state.claimMailsText}`);
     App.state.teamTranscript = feed.innerHTML;
   }
 
+  static refreshDeskCounts() {
+    const a = App.state.audit; if (!a) return;
+    const work = Object.fromEntries(App.deskWork(a, App.state.lastAgentContext || {}).map((d) => [d.key, d]));
+    for (const key of ["bill", "rights"]) {
+      if (App.state.deskStates?.[key] && work[key]) App.state.deskStates[key].result = work[key].result;
+      document.querySelectorAll(`#team-chat-feed .chat-msg[data-key="${key}"] .chat-bubble p`).forEach((el) => {
+        if (/to question|Grievance drafted/.test(el.textContent)) el.textContent = work[key].result;
+      });
+    }
+    const feed = document.querySelector("#team-chat-feed");
+    if (feed) App.state.teamTranscript = feed.innerHTML;
+  }
+
   static appendConsentOutcome(want) {
     const feed = document.querySelector("#team-chat-feed");
     if (!feed || feed.querySelector("[data-consent-outcome]")) return;
@@ -1230,6 +1244,7 @@ ${App.state.claimMailsText}`);
       App.appendQuestionOutcome(`Defined line ${b.dataset.qDefine}: ${input.value.trim()}`);
       App.page.addNoteFlag({ target: b.dataset.qDefine, definition: input.value.trim(), category: input.dataset.category || "Miscellaneous" });
       App.state.suppressRender = true; App.page.runAudit(); App.page.draftGrievance(); App.state.suppressRender = false;
+      App.refreshDeskCounts(); // Bill/Rights counts must not stay stale after MISC
       App.maybeReveal();
     });
     host.querySelectorAll("[data-q-flag]").forEach((b) => b.onclick = () => {
@@ -1327,7 +1342,9 @@ ${App.state.claimMailsText}`);
       try { sessionStorage.setItem("billVerdictAudit", JSON.stringify(a)); } catch {}
     }
     App.initManagerChips(); // rebind if DOM was replaced; idempotent
-    const conf = a.confidence;
+    const policyState = App.state.deskStates?.policy?.state;
+    const conf = policyState === "failed" ? Math.min(a.confidence, 70)
+      : policyState === "declined" ? Math.min(a.confidence, 75) : a.confidence;
     const tabs = ["Review action", "See bill", "Insurance"];
     const tabPanels = { "Review action": ["Findings", "Action"], "See bill": ["Bill"], "Insurance": ["Insurance", "Claim"] };
     if (!tabs.includes(App.state.activeTab)) App.state.activeTab = "Review action";

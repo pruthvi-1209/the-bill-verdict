@@ -367,7 +367,7 @@ test("proxy rotates free models on 429 and never allows paid models", async () =
     const model = JSON.parse(init.body).model;
     calls.push(model);
     if (calls.length < 2) return new Response('{"error":"rate limited"}', { status: 429 });
-    return new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json" } });
+    return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { status: 200, headers: { "Content-Type": "text/event-stream" } });
   };
   try {
     const res = await onRequestPost({
@@ -413,7 +413,7 @@ test("proxy: retired-model 404 rotates on, never masks a real error", async () =
     let n = 0;
     globalThis.fetch = async () => (++n === 1
       ? new Response('{"error":"model not found"}', { status: 404 })
-      : new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json" } }));
+      : new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { status: 200, headers: { "Content-Type": "text/event-stream" } }));
     assert.equal((await post()).status, 200);
     // 429 first, then only 404s: report the 429, not a trailing 404.
     n = 0;
@@ -764,12 +764,12 @@ test("live defects: peer name, terminal desks, verdict guard, Gemini primary, av
   const network = JSON.parse(readFileSync(new URL("../public/bill_verdict.network.json", import.meta.url), "utf8"));
   assert.equal(network.llm_config.model_name, "gemini-3.1-flash-lite");
   const proxy = readFileSync(new URL("../functions/api/llm/chat/completions.js", import.meta.url), "utf8");
-  assert.match(proxy, /PROXY_DEADLINE_MS = 18000/);
-  assert.match(proxy, /tryGemini\(\)\) \|\| \(await tryWorkers\(\)\) \|\| \(await tryOpenRouter\(1\)\)/);
-  assert.match(proxy, /X-BillVerdict-Provider": "openrouter-free"/);
+  assert.match(proxy, /PROXY_DEADLINE_MS = 16000/);
+  assert.match(proxy, /Race Gemini \+ Workers AI/);
+  assert.match(proxy, /openrouter-free/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /settleDeskStates\(desks, outcome\.status\)/);
-  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting && !window\.__billVerdictConsentWaiting\) activeMs/); // fail-fast, wait excluded
+  assert.match(app, /activeMs >= 40000/); assert.match(app, /if \(!App\.state\.consentWaiting && !window\.__billVerdictConsentWaiting\) activeMs/); // fail-fast, wait excluded
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.team-members li\{overflow:hidden\}/);
   assert.match(css, /\.work-avatar\{overflow:hidden/);
@@ -933,15 +933,15 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226y/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226y/);
+  assert.match(html, /styles\.css\?v=20261226z/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226z/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
   assert.match(css, /body\.agent-room-on:not\(\.verdict-revealed\) \.assistant\{display:none!important\}/);
   assert.match(css, /\.work-desks,\.work-desk\{display:none!important\}/);
   assert.doesNotMatch(app, /class=\"work-desks\"/);
-  assert.match(app, /activeMs >= 28000/); assert.match(app, /if \(!App\.state\.consentWaiting && !window\.__billVerdictConsentWaiting\) activeMs/);
+  assert.match(app, /activeMs >= 40000/); assert.match(app, /if \(!App\.state\.consentWaiting && !window\.__billVerdictConsentWaiting\) activeMs/);
   assert.match(app, /only \? 12000 : 8000/);
   assert.match(css, /html,body,\.topbar,\.app-shell,\.rail,\.workspace,\.empty-state,\.team-intro,\.team-stage\{background:#fbfbfd\}/);
   assert.match(css, /\.team-intro \.team-avatar\{background:transparent;box-shadow:none\}/);
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226y"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226z"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226y"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226y/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226z"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226z/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1192,4 +1192,31 @@ test("P0: health, forced provider, code desks, honest ready, transcript", async 
   assert.match(app, /CODE_DESKS/); assert.match(app, /teamTranscript/); assert.match(app, /appendQuestionOutcome/);
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /id="landing-chat"[\s\S]*data-agent-check="input"[\s\S]*data-agent-check="send"/);
+});
+
+test("Policy reliability: provider race, forced tool shape, honest confidence, chat order", async () => {
+  const { normalizeBody, sseHasAnswer, onRequestPost } = await import("../functions/api/llm/chat/completions.js");
+  const tool = [{ type: "function", function: { name: "policy_desk", parameters: { type: "object", properties: {} } } }];
+  assert.equal(normalizeBody({ messages: [{ role: "user", content: "x" }], tools: tool }).tool_choice, "required");
+  assert.equal(normalizeBody({ messages: [{ role: "tool", content: "{}" }], tools: tool }).tool_choice, "none");
+  assert.equal(sseHasAnswer('data: {"choices":[{"delta":{"content":""}}]}'), false);
+  assert.equal(sseHasAnswer('data: {"choices":[{"delta":{"tool_calls":[{"function":{"name":"policy_desk"}}]}}]}'), true);
+  const { initialDeskState, applyAgentEvent } = await import("../public/agent-orchestration.js");
+  const desks = initialDeskState();
+  assert.equal(applyAgentEvent(desks, { type: "tool.started", tool: { name: "policy_desk" } }).feed, null);
+  assert.equal(applyAgentEvent(desks, { type: "consent.decision", decision: "allow" }).feed, null);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /policyState === "failed" \? Math\.min\(a\.confidence, 70\)/);
+  assert.match(app, /refreshDeskCounts\(\); \/\/ Bill\/Rights counts/);
+  // Gemini quota + Workers success in race: no OpenRouter burn.
+  const originalFetch = globalThis.fetch; let orCalls = 0;
+  globalThis.fetch = async (url) => { if (String(url).includes("openrouter")) orCalls++;
+    return new Response('{"error":"quota"}', { status: 429 }); };
+  try {
+    const res = await onRequestPost({ request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+      method: "POST", body: JSON.stringify({ model: "gemini-3.1-flash-lite", messages: [{ role: "user", content: "hi" }] }) }),
+      env: { GEMINI_API_KEY: "test", OPENROUTER_API_KEY: "test", AI: { run: async () => ({ response: "ok" }) } } });
+    assert.equal(res.headers.get("X-BillVerdict-Provider"), "workers-ai-free");
+    assert.equal(orCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
 });

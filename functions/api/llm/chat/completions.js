@@ -34,11 +34,36 @@ export function modelCandidates(requested) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Reliability: one agent step must either call its tool or answer from the
+// tool result — never loop. Force that shape, trim history, temperature 0.
+export function normalizeBody(body) {
+  const msgs = Array.isArray(body.messages) ? body.messages : [];
+  const system = msgs.filter((m) => m.role === "system").slice(0, 1);
+  const rest = msgs.filter((m) => m.role !== "system").slice(-10);
+  const messages = [...system, ...rest].map((m) => ({
+    ...m,
+    content: typeof m.content === "string" ? m.content.slice(0, 3500) : m.content,
+  }));
+  const last = messages[messages.length - 1];
+  const out = { ...body, messages, temperature: 0, max_tokens: Math.min(body.max_tokens || 320, 320) };
+  if (body.tools?.length) out.tool_choice = last?.role === "tool" ? "none" : "required";
+  return out;
+}
+export function sseHasAnswer(text) {
+  return /"content"\s*:\s*"[^"]/.test(text || "") || /"tool_calls"/.test(text || "") && /"name"\s*:\s*"[a-z_]/i.test(text || "");
+}
+async function bufferedSse(upstream, provider) {
+  const text = await upstream.text();
+  if (!sseHasAnswer(text)) throw new Error(`${provider} returned an empty response`);
+  return new Response(text, { status: 200, headers: {
+    "Content-Type": "text/event-stream", "X-BillVerdict-Provider": provider } });
+}
+
 // One model call must finish well inside the 55s team budget. The peer desk
 // starts after consent, so an unbounded fallback chain (Gemini x2 -> Workers
 // AI -> OpenRouter x3 -> Gemini/Workers again) was exactly what timed it out.
 // Every attempt shares one 22s deadline; nothing is tried twice.
-export const PROXY_DEADLINE_MS = 18000;
+export const PROXY_DEADLINE_MS = 16000;
 const remainingMs = (deadline) => Math.max(0, deadline - Date.now());
 function attemptSignal(deadline, capMs, clientSignal) {
   const ms = Math.min(capMs, remainingMs(deadline));
@@ -92,21 +117,21 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
     const fn = t.function || t;
     return { name: fn.name, description: fn.description || "", parameters: fn.parameters || { type: "object", properties: {} } };
   }).filter((t) => t.name);
-  const messages = (body.messages || []).slice(-8).map((m) => {
+  const messages = (body.messages || []).slice(-6).map((m) => {
     const raw = typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? "");
     const toolCalls = m.tool_calls?.length ? ` Tool calls: ${JSON.stringify(m.tool_calls).slice(0, 1200)}` : "";
     return {
       role: ["system", "user", "assistant"].includes(m.role) ? m.role : "user",
-      content: `${raw.slice(0, 4000)}${toolCalls}`,
+      content: `${raw.slice(0, 2200)}${toolCalls}`,
     };
   });
-  const budget = Math.min(8000, remainingMs(deadline));
+  const budget = Math.min(9000, remainingMs(deadline));
   if (budget <= 0) return null;
   const result = await Promise.race([
     env.AI.run(WORKERS_AI_MODEL, {
       messages,
-      ...(tools.length ? { tools } : {}),
-      max_tokens: Math.max(256, Math.min(body.max_tokens || 320, 320)),
+      ...(tools.length ? { tools, tool_choice: body.tool_choice || "auto" } : {}),
+      max_tokens: 640,
     }),
     sleep(budget).then(() => { throw new Error("Workers AI timed out"); }),
   ]);
@@ -148,7 +173,7 @@ export async function geminiAttempt(env, body, deadline = Date.now() + PROXY_DEA
   if (!env?.GEMINI_API_KEY) return { response: null, error: { status: 503, text: "Gemini key not configured", quota: false } };
   for (const model of GEMINI_MODELS) {
     let upstream;
-    const signal = attemptSignal(deadline, 12000, clientSignal);
+    const signal = attemptSignal(deadline, 11000, clientSignal);
     if (!signal) return null;
     try {
       upstream = await fetch(GEMINI_ENDPOINT, {
@@ -158,11 +183,8 @@ export async function geminiAttempt(env, body, deadline = Date.now() + PROXY_DEA
       });
     } catch { continue; }
     if (upstream.ok) {
-      return { response: new Response(upstream.body, {
-        status: upstream.status,
-        headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream",
-          "X-BillVerdict-Provider": "gemini-free" },
-      }), error: null };
+      try { return { response: await bufferedSse(upstream, "gemini-free"), error: null }; }
+      catch (e) { return { response: null, error: { status: 502, text: String(e?.message || e), quota: false } }; }
     }
     const text = await upstream.text().catch(() => "");
     const error = { status: upstream.status, text, quota: isQuotaError(upstream.status, text) };
@@ -186,7 +208,7 @@ async function handlePost({ request, env }) {
   const deadline = Date.now() + PROXY_DEADLINE_MS;
   let body;
   try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }
-  body = { ...body, max_tokens: Math.min(body.max_tokens || 320, 320) };
+  body = normalizeBody(body);
   // Safely forced provider for health testing: allowlist only, stripped
   // before any upstream call, never carries keys or arbitrary routing.
   const forced = ["gemini", "workers-ai", "openrouter"].includes(body.provider) ? body.provider : null;
@@ -198,13 +220,19 @@ async function handlePost({ request, env }) {
   });
   const tryWorkers = async () => {
     if (!env?.AI?.run) return null;
-    tried.push("Workers AI");
-    try { return await workersAiFallback(env, body, deadline); }
-    catch (error) { errors.push({ status: 429, text: String(error?.message || error), quota: isQuotaError(429, String(error?.message || error)) }); return null; }
+    if (!tried.includes("Workers AI")) tried.push("Workers AI");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { return await workersAiFallback(env, body, deadline); }
+      catch (error) {
+        errors.push({ status: 502, text: String(error?.message || error), quota: isQuotaError(502, String(error?.message || error)) });
+        if (remainingMs(deadline) < 2500) return null; // bounded retry, shared deadline
+      }
+    }
+    return null;
   };
   const tryGemini = async () => {
     if (!env?.GEMINI_API_KEY) return null;
-    tried.push("Gemini");
+    if (!tried.includes("Gemini")) tried.push("Gemini");
     const { response, error } = await geminiAttempt(env, body, deadline, request.signal).catch((e) => ({ response: null, error: { status: 502, text: String(e?.message || e), quota: isQuotaError(502, String(e?.message || e)) } }));
     if (error) errors.push(error);
     return response;
@@ -228,7 +256,10 @@ async function handlePost({ request, env }) {
         errors.push({ status: 502, text: `Model provider unreachable: ${error?.message || error}`, quota: false });
         continue;
       }
-      if (upstream.ok) return new Response(upstream.body, { status: upstream.status, headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream", "X-BillVerdict-Provider": "openrouter-free" } });
+      if (upstream.ok) {
+        try { return await bufferedSse(upstream, "openrouter-free"); }
+        catch (error) { errors.push({ status: 502, text: String(error?.message || error), quota: false }); continue; }
+      }
       const text = await upstream.text().catch(() => "");
       errors.push({ status: upstream.status, text, quota: isQuotaError(upstream.status, text) });
       if (isDailyQuotaError(upstream.status, text)) break;
@@ -241,9 +272,18 @@ async function handlePost({ request, env }) {
   if (forced === "gemini") return (await tryGemini()) || quotaResponse();
   if (forced === "openrouter") return (await tryOpenRouter(1)) || quotaResponse();
   if (/^gemini-/.test(body.model || "")) {
-    // Required order: Gemini primary -> Workers AI -> OpenRouter free,
-    // all inside one bounded deadline. A quota error never waits/rotates.
-    return (await tryGemini()) || (await tryWorkers()) || (await tryOpenRouter(1)) || quotaResponse();
+    // Race Gemini + Workers AI: first validated answer wins, so one
+    // provider's quota/slowness/empty reply cannot fail Policy Desk.
+    // OpenRouter free is the bounded last fallback. One shared deadline.
+    if (!tried.includes("Gemini") && env?.GEMINI_API_KEY) tried.push("Gemini");
+    if (!tried.includes("Workers AI") && env?.AI?.run) tried.push("Workers AI");
+    const racers = [tryGemini(), tryWorkers()].filter(Boolean);
+    const raced = await new Promise((resolve) => {
+      let pending = racers.length;
+      if (!pending) return resolve(null);
+      for (const r of racers) r.then((v) => { if (v) resolve(v); else if (--pending === 0) resolve(null); }, () => { if (--pending === 0) resolve(null); });
+    });
+    return raced || (await tryOpenRouter(1)) || quotaResponse();
   }
   if (!ALLOWED(body.model)) {
     return new Response("Only free models run on the site default. Add your own key for other models.", { status: 403, headers: { "Content-Type": "text/plain" } });

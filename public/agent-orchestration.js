@@ -226,7 +226,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
       d.state = "working";
       d.action = "Thanks — contacting Policy Desk now…";
     }
-    return { key: "policy", feed: { who: "Manager", key: "front", kind: "decision", text: "Thanks for the OK — contacting Policy Desk now." } };
+    return { key: "policy", feed: null }; // user Allow + Policy thanks already in chat, in order
   }
 
   const key = deskKeyForEvent(event);
@@ -255,6 +255,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
             ? "Paused — Policy Desk is waiting for your OK."
             : "On it…";
         }
+        if (key === "policy") return { key, feed: null }; // consent pause explains; assign would predate Allow
         return { key, feed: { who: "Manager", key: "front", kind: "assign", to: key, text: ASSIGNMENTS[key] || `${desk.name}, please check your part and report with evidence.` } };
       }
       if (!desk) return { key, feed: toolName ? { who: "Manager", key: "front", kind: "step", tool: toolName, text: humanToolStep("front", toolName) } : null };
