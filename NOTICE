@@ -1,0 +1,3 @@
+The Bill Verdict includes the browser runtime from cognizant-ai-labs/agentic-web
+(skills/agentify-website/runtime), derived from nsdeploy, licensed under
+Apache License 2.0. See public/runtime/LICENSE.txt.

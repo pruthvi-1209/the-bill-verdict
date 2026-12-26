@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Bill Verdict — hospital bill checked line by line</title>
+<meta name="description" content="Forward the bill. Four agent desks check questionable charges, insurance maths and claim readiness with evidence.">
+<link rel="agent-manifest" href="./agent-manifest.json">
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./app.js"></script>
+<script type="module" src="./site.js"></script>
+</head>
+<body>
+<header class="hero">
+  <p class="eyebrow">The Bill Verdict · sample data labelled · not medical or insurance advice</p>
+  <h1>Forward it. We do the rest.</h1>
+  <p class="promise">Your hospital bill, checked line by line. Your insurance claim, explained before you file.</p>
+  <p class="speed"><strong>Bill photo or text. 30 seconds. Verdict.</strong> In an emergency, the bill alone is enough. Policy and previous claims are optional and only sharpen confidence.</p>
+  <div class="row">
+    <a class="cta" href="#check">Check a bill</a>
+    <a href="#assistant">Ask the four desks</a>
+    <a href="#roadmap">Roadmap: Bima Sugam</a>
+  </div>
+  <div class="how">
+    <div><h2>1. Forward the bill</h2><p>Email or WhatsApp it, or paste/upload here as a fallback. One step is enough.</p>
+      <p><a href="mailto:?subject=Second%20Bill%20check&body=Paste%20the%20hospital%20bill%20here">Email draft</a> ·
+      <a href="https://wa.me/?text=Second%20Bill%3A%20paste%20the%20hospital%20bill%20for%20a%20line-by-line%20check" rel="noopener">WhatsApp share</a></p></div>
+    <div><h2>2. Four desks check it</h2><p>Bill, Policy, Claim and Rights desks each do one job. Policy and past claims are auto-fetched with consent, or added later.</p></div>
+    <div><h2>3. Act with evidence</h2><p>Questionable charges with bill-line proof, insurance maths step by step, missing documents, and a grievance letter you approve first.</p></div>
+  </div>
+</header>
+
+<main>
+<section id="check" aria-labelledby="check-heading">
+  <h2 id="check-heading">Check a bill</h2>
+  <p>Synthetic sample data is labelled. Do not paste a real patient's bill into a public demo.</p>
+  <label>Hospital bill text
+    <textarea id="bill-text" rows="14" placeholder="Paste the itemised hospital bill here"></textarea>
+  </label>
+  <div class="row">
+    <button id="sample-btn" type="button">Load sample bill + policy</button>
+    <label class="file">Upload bill text <input id="bill-file" type="file" accept=".txt,.csv,.md,text/plain"></label>
+  </div>
+  <details>
+    <summary>Optional: policy and previous claims (sharper verdict)</summary>
+    <p>Upload or paste policy terms later if you are in a hurry. With consent, policy and claim settlement emails can be auto-fetched; The Bill Verdict never asks for your insurer password.</p>
+    <label>Policy terms JSON <textarea id="policy-json" rows="6" placeholder='{"sumInsured":500000,"roomRentLimitPerDay":5000,"coPayPercent":10,"consumablesCovered":false}'></textarea></label>
+    <label>Previous claims total already paid (₹) <input id="previous-claims" type="number" min="0" value="0"></label>
+    <label><input type="checkbox" id="email-consent"> I consent to checking my email for this hospital's bills, offers and promotional codes.</label>
+  </details>
+  <button id="run-btn" class="cta" type="button">Run the four desks</button>
+  <div id="result" aria-live="polite"></div>
+  <dialog id="term-dialog" aria-label="Medical term explanation"></dialog>
+</section>
+
+<section id="roadmap" aria-labelledby="roadmap-heading" class="roadmap">
+  <h2 id="roadmap-heading">Roadmap: Bima Sugam + Public Insurance Registry</h2>
+  <p><strong>Today:</strong> policy and previous claims come from documents and email, only with consent. Confidence rises as documents are added.</p>
+  <p><strong>Tomorrow (roadmap, not live yet):</strong> IRDAI's Bima Sugam and the proposed Public Insurance Registry can give one Bima Pehchaan ID for policies and claims history. Then The Bill Verdict needs only that ID and one consent tap: zero documents, previous claims auto-validated, 95%+ confidence. Same Policy Desk, only the data source changes.</p>
+  <p>Bima Central exists today for repository-linked policies. Bima Sugam health transactions and the registry are still rolling out, so this page labels them roadmap, never live.</p>
+</section>
+
+<section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+  <h2 id="assistant-heading">Ask The Bill Verdict</h2>
+  <p>Four agent desks run in your browser from the published network. Code decides numbers; the model only explains. The Policy Desk is a separate-origin peer and asks consent before contact.</p>
+  <p class="assistant-note">Your messages and the page data the desks read go to the model provider: the site default free-model proxy, or your own key if you add one in AI model settings. You confirm anything irreversible before it happens.</p>
+  <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+  <div id="agent-app">
+    <div data-ns-slot="header"></div>
+    <div class="assistant-panels">
+      <div data-ns-slot="chat"></div>
+      <div data-ns-slot="agents"></div>
+    </div>
+    <div data-ns-slot="settings"></div>
+  </div>
+</section>
+</main>
+<footer><p>The Bill Verdict checks the bill before you pay it. Audit and drafts only; not medical advice, not insurance advice. Sample tariff and GST verdicts are labelled and must be verified against current sources.</p></footer>
+</body>
+</html>

@@ -1,0 +1,9 @@
+/agent-manifest.json
+  Access-Control-Allow-Origin: *
+/policy_desk.network.json
+  Access-Control-Allow-Origin: *
+/links.json
+  Access-Control-Allow-Origin: *
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

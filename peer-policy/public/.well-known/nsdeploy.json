@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "policy_desk",
+      "front_man": "policy_desk_agent",
+      "aliases": [
+        "policy_desk",
+        "policy_desk_agent"
+      ],
+      "url": "policy_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

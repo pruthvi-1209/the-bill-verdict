@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Bill Verdict Policy Desk</title>
+<link rel="agent-manifest" href="./agent-manifest.json">
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./policy.js"></script>
+<script type="module" src="./site.js"></script></head>
+<body><main style="max-width:900px;margin:auto;padding:24px;font-family:system-ui">
+<h1>Policy Desk</h1>
+<p>A separate-origin agent peer for The Bill Verdict. It explains sample policy terms and previous-claims validation. It is loaded by another site only after that visitor approves a consent card. General information only, not insurance advice.</p>
+<h2>Sample rules</h2><pre id="rules"></pre>
+<section id="assistant" class="assistant"><h2 id="assistant-heading">Ask the Policy Desk</h2>
+<p class="assistant-note">Your messages go to the model provider you choose in AI model settings.</p>
+<p id="assistant-status" role="status">Connecting the assistant…</p>
+<div id="agent-app"><div data-ns-slot="header"></div>
+<div class="assistant-panels"><div data-ns-slot="chat"></div><div data-ns-slot="agents"></div></div>
+<div data-ns-slot="settings"></div></div></section>
+</main></body></html>

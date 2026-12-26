@@ -1,0 +1,17 @@
+{
+  "brand": "The Bill Verdict Policy Desk",
+  "networks": [{
+    "name": "policy_desk", "front_man": "policy_desk_agent", "hocon": "./policy_desk.network.json",
+    "description": "Explain health insurance policy terms, room rent limits, co-pay, exclusions and previous-claims validation.",
+    "tags": ["agentified-website", "insurance", "india"],
+    "sample_queries": ["What does a room rent limit of 5000 per day mean for a 12000 per day room?", "How do previous claims change the remaining sum insured?", "Explain co-pay in plain English."]
+  }],
+  "llm_router": { "base_url": "https://openrouter.ai/api/v1", "mock": false, "byok_router": "https://openrouter.ai/api/v1" },
+  "allowed_peers": [],
+  "peer_policy": { "mode": "closed", "deny_origins": [], "note": "This peer calls no other sites. Other sites may call it after their visitor consents." },
+  "agent_mcp": { "protocol": "nsdeploy-agent-mcp/v1", "network": "policy_desk", "front_man": "policy_desk_agent", "available": false, "reason": "Static bundle; no public MCP facade." },
+  "theme": { "primary": "#0b6e4f" },
+  "linking": { "protocol": "nsdeploy-link/v1", "exports": [{ "network": "policy_desk", "front_man": "policy_desk_agent", "aliases": ["policy_desk", "policy_desk_agent"], "url": "policy_desk" }], "imports": [], "link_updates": { "mode": "browser-local" } },
+  "deployment": { "mode": "static", "self_contained_runtime": true, "browser_mock": false, "direct_byok": true, "direct_mcp_requires_cors": true, "public_mcp_facade": false },
+  "actions": { "version": 1, "module": "./site-actions.js", "bridge": "./bridge/action-bridge.html", "agentTools": ["get_policy_rules", "explain_policy_term"] }
+}

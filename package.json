@@ -1,0 +1,10 @@
+{
+  "name": "the-bill-verdict",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node scripts/serve.mjs public 8080",
+    "serve:peer": "node scripts/serve.mjs peer-policy/public 8081",
+    "test": "node --test \"tests/*.test.mjs\""
+  }
+}

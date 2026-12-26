@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "bill_verdict": {
+      "policy_desk": "https://the-bill-verdict-policy.pages.dev/policy_desk"
+    }
+  }
+}

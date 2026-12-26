@@ -1,0 +1,25 @@
+SAMPLE HOSPITAL BILL (DEMO DATA)
+City Care Hospital, Hyderabad
+Patient: Sample Patient | Bill No: SB-2026-1840 | Date: 20 Dec 2026
+Hospital email: billing@citycare.example
+
+Room Rent - Private Room (4 days x 12,000)        48,000
+ICU / Special Care (1 day)                          18,500
+Doctor Visit - Consultant (6 visits x 2,500)        15,000
+Surgeon Fee - Lap Cholecystectomy                   42,000
+Anaesthesia Charges                                  9,500
+Nursing Charges (5 days x 1,800)                     9,000
+Pharmacy - Medicines                               16,750
+Pharmacy - Medicines (duplicate entry)              16,750
+Lab - CBC, LFT, RFT                                  4,200
+Lab - Histopathology                                 3,800
+Consumables - Gloves, Syringes, Dressing             6,450
+MISC-4471                                            5,000
+GST on Room Rent (5%)                                2,400
+GST on Pharmacy (12%)                                2,010
+Package Discount (Health Package)                   -8,000
+TOTAL                                             1,84,000
+
+SAMPLE POLICY (DEMO DATA)
+Insurer: Sample Health Insurance | Sum Insured: 5,00,000
+Room rent limit: 5,000/day | Co-pay: 10% | Consumables: not covered

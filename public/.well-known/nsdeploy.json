@@ -1,0 +1,18 @@
+{
+  "exports": [
+    {
+      "aliases": [
+        "bill_verdict",
+        "bill_verdict_assistant"
+      ],
+      "front_man": "bill_verdict_assistant",
+      "network": "bill_verdict",
+      "url": "bill_verdict"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  },
+  "protocol": "nsdeploy-link/v1"
+}
