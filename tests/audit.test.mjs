@@ -934,8 +934,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226d/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226d/);
+  assert.match(html, /styles\.css\?v=20261226e/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226e/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -957,4 +957,17 @@ test("landing matches approved sample proportions", () => {
   assert.match(css, /\.node-policy\{left:33%;top:40%\}/); // Policy/Claim higher behind
   assert.match(css, /\.node-bill\{left:13%;top:60%\}/); // Bill/Rights lower sides
   assert.match(css, /\.node-front \.team-avatar\{width:142px;height:180px\}/); // Manager front, larger
+});
+
+test("transparent bots, no idle swing, clean intro rail, retry keeps chat", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.team-avatar,\.work-avatar,\.manager-head-avatar[^{]*\{[^}]*background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important/);
+  assert.match(css, /\[data-bot-state=listening\] \.bot-face[^{]*\{animation:none!important\}/);
+  assert.match(css, /\[data-bot-state=done\] \.bot-face\{animation:bot-done-pop/); // meaningful pop kept
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{left:58px;z-index:5/);
+  assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-panel\{left:132px;right:2%;pointer-events:none\}/);
+  assert.match(css, /\.intro-back\{white-space:nowrap;flex:0 0 auto;width:max-content\}/);
+  assert.match(app, /previousFeed/);
+  assert.match(app, /Retrying \$\{only\.map/);
 });

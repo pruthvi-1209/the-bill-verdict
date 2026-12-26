@@ -268,6 +268,7 @@ ${App.state.claimMailsText}`);
     const evidence = Object.fromEntries(App.deskWork(a, context).map((d) => [d.key, d]));
     const started = Date.now();
     App.state.runStartedAt = started;
+    const previousFeed = only ? out.querySelector("#team-chat-feed")?.innerHTML || "" : "";
     const title = context.mode === "claim-mails" ? "Your bill team · claim mails"
       : context.sample ? "Your bill team · Sample" : "Your bill team";
     out.innerHTML = `
@@ -313,7 +314,7 @@ ${App.state.claimMailsText}`);
     const roomStatus = document.querySelector("#agent-room-status");
     const roomElapsed = document.querySelector("#agent-room-elapsed");
     if (room) room.hidden = false;
-    if (roomFeed && !only) roomFeed.innerHTML = ""; // retry keeps the audit-trail chat
+    if (roomFeed && only && previousFeed) roomFeed.innerHTML = previousFeed; // retry keeps the audit-trail chat, never a blank box
     if (roomStatus) roomStatus.textContent = "Team working in the centre — status here.";
     App.resetTeamRoom();
     const frontLine = out.querySelector("#work-front");
@@ -444,6 +445,8 @@ ${App.state.claimMailsText}`);
     if (desks.policy.state === "declined") paintDesk("policy");
     if (only) for (const key of Object.keys(desks)) if (!only.includes(key)) paintDesk(key);
     syncTeam();
+    if (only?.length) addFeed({ who: "Manager", key: "front", kind: "step",
+      text: `Retrying ${only.map((k) => memberOf(k).label).join(", ")} only — the other reports stand.` });
     const handleEvent = (event) => {
       if (terminalReleased) return; // background zombie events never mutate a released verdict
       if (/free-models-per-day|daily quota|quota|resource_exhausted|rate.?limit/i.test(`${event.error || ""} ${event.resultPreview || ""}`)) App.state.quotaExhausted = true;

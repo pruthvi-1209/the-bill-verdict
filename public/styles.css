@@ -912,3 +912,51 @@ body.assistant-hidden:not(.agent-room-on) .team-stage{width:min(820px,100%);marg
   .team-intro[data-mode=network] .node-claim{left:66%;top:36%}
   .team-intro[data-mode=network] .node-front{top:68%}
 }
+
+/* Transparent bots, no idle swing (2026-12-26e): avatar containers never
+   paint a box/circle behind the bot, anywhere. */
+.team-avatar,.work-avatar,.manager-head-avatar,.intro-speaker-avatar,
+.q-asker .team-avatar,.chat-msg .team-avatar,.team-members .team-avatar{
+  background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important;overflow:visible!important}
+.bot-avatar{border-radius:0!important;background:transparent}
+.intro-member .bot-avatar,.intro-panel .intro-speaker-avatar .bot-avatar{filter:none}
+/* No constant movement: idle float/sway/breathe/selected-swing removed.
+   Only meaningful feedback stays — status dot/glow, working orbit,
+   talking wave, done check pop, failed shake. */
+.intro-member .team-avatar,.node-front .team-avatar,
+.intro-member[aria-pressed=true] .team-avatar,.node-platform,
+.intro-member[aria-pressed=true] .node-platform,
+[data-bot-state=listening] .bot-face,[data-bot-state=consent] .bot-face,
+[data-bot-state=working] .bot-face,[data-bot-state=talking] .bot-face,
+.work-desk[data-state=working] .work-avatar,
+.team-members li[data-state=working] .team-avatar{animation:none!important}
+[data-bot-state=done] .bot-face{animation:bot-done-pop .75s cubic-bezier(.2,1.4,.4,1) both}
+.intro-member:hover{transform:translate(-50%,-50%)}
+.team-intro[data-mode=intro] .intro-member:hover{transform:translate(-50%,-50%)}
+.team-intro[data-mode=intro] .intro-member[aria-pressed=true]{transform:translate(-50%,-50%) scale(1.12)}
+/* Intro rail: clean transparent thumbnails, no overlap with the large
+   robot, whole bot clickable (panel never intercepts rail clicks). */
+.team-intro .card-top{overflow:visible}
+.intro-heading{min-width:max-content}
+.intro-back{white-space:nowrap;flex:0 0 auto;width:max-content}
+.team-intro[data-mode=intro] .intro-member{left:58px;z-index:5;padding:2px 4px;background:transparent;border:0;box-shadow:none}
+.team-intro[data-mode=intro] .node-front{top:10%}
+.team-intro[data-mode=intro] .node-bill{top:30%}
+.team-intro[data-mode=intro] .node-policy{top:50%}
+.team-intro[data-mode=intro] .node-claim{top:70%}
+.team-intro[data-mode=intro] .node-rights{top:90%}
+.team-intro[data-mode=intro] .intro-member .team-avatar,
+.team-intro[data-mode=intro] .node-front .team-avatar{width:40px;height:50px}
+.team-intro[data-mode=intro] .intro-name{font-size:11px;padding:3px 8px;margin-top:2px;white-space:nowrap}
+.team-intro[data-mode=intro] .intro-panel{left:132px;right:2%;pointer-events:none}
+.intro-panel .intro-bubble,.intro-panel .intro-chips{pointer-events:auto}
+.intro-panel .intro-speaker-avatar{width:min(160px,20vw);height:min(204px,30vh)}
+@media(max-height:800px){
+  .intro-panel .intro-speaker-avatar{width:132px;height:min(168px,28vh)}
+  .team-intro[data-mode=intro] .intro-member .team-avatar,
+  .team-intro[data-mode=intro] .node-front .team-avatar{width:36px;height:45px}
+}
+@media(max-width:820px){
+  .team-intro[data-mode=intro] .intro-member{left:auto}
+  .team-intro[data-mode=intro] .intro-panel{left:3%;right:3%}
+}
