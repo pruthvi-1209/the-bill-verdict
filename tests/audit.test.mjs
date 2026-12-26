@@ -499,7 +499,8 @@ test("team chat screen: members, checklist, bubbles, typing, no scan bars", () =
 
 test("landing is an interactive team intro, no sample numbers", async () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(html, /Meet your bill team/);
+  assert.doesNotMatch(html, /Meet your bill team|Tap a member/); // bots themselves are the invitation
+  assert.match(html, /aria-label="Bill team"/);
   assert.match(html, /Introduction only — real work starts when you upload a bill/);
   for (const key of ["front", "bill", "policy", "claim", "rights"]) {
     assert.ok(html.includes(`data-intro="${key}"`), key);

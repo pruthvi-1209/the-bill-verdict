@@ -1151,8 +1151,6 @@ ${App.state.claimMailsText}`);
       root.dataset.mode = "intro";
       if (panel) panel.hidden = false;
       if (back) back.hidden = false;
-      const hint = document.querySelector("#intro-hint");
-      if (hint) hint.textContent = "Switch member";
       const member = TEAM.find((m) => m.key === key) || TEAM[0];
       members.forEach((b) => {
         b.setAttribute("aria-pressed", String(b.dataset.intro === key));
@@ -1187,8 +1185,6 @@ ${App.state.claimMailsText}`);
       root.dataset.mode = "network";
       if (panel) panel.hidden = true;
       if (back) back.hidden = true;
-      const hint = document.querySelector("#intro-hint");
-      if (hint) hint.textContent = "Tap a member";
       members.forEach((b) => b.setAttribute("aria-pressed", "false"));
       clearTimeout(App._introTalkTimer);
     };
