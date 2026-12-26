@@ -58,3 +58,12 @@ test("manifests and networks are valid JSON with named sly_data only", () => {
   assert.equal(manifest.llm_router.publisher_funded, true);
   assert.ok(manifest.actions.agentTools.includes("send_grievance"));
 });
+
+test("site action schemas pass runtime registration checks", async () => {
+  const { registerActions } = await import("../public/site-actions.js");
+  const { checkSchema } = await import("../public/runtime/actions.js");
+  const defs = [];
+  registerActions({ register: (d) => defs.push(d) });
+  assert.equal(defs.length, 7);
+  for (const d of defs) checkSchema(d.inputSchema);
+});
