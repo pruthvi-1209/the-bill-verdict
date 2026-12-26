@@ -280,6 +280,7 @@ ${App.state.claimMailsText}`);
       <p class="work-front" id="work-front">Manager is gathering the team…</p></div>
       <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
+      ${App.statusStrip()}
       <div class="work-desks">
         ${DESKS.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
           <span class="work-avatar" data-key="${d.key}" data-bot-state="listening" role="img" aria-label="${d.desk} bot avatar">${botAvatar(d.key)}</span>
@@ -317,7 +318,7 @@ ${App.state.claimMailsText}`);
     const roomElapsed = document.querySelector("#agent-room-elapsed");
     if (room) room.hidden = false;
     if (roomFeed && only && previousFeed) roomFeed.innerHTML = previousFeed; // retry keeps the audit-trail chat, never a blank box
-    if (roomStatus) roomStatus.textContent = "Team working in the centre — status here.";
+    if (roomStatus) roomStatus.textContent = "Your team is working.";
     App.resetTeamRoom();
     const frontLine = out.querySelector("#work-front");
     const elapsedEl = out.querySelector("#work-elapsed");
@@ -353,8 +354,10 @@ ${App.state.claimMailsText}`);
     const syncTeam = () => {
       for (const d of DESKS) {
         const state = desks[d.key].state;
-        const member = document.querySelector(`[data-member="${d.key}"]`);
-        if (member) { member.dataset.state = state; const av = member.querySelector(".team-avatar"); if (av) av.dataset.botState = botStateFor(state); }
+        document.querySelectorAll(`[data-member="${d.key}"]`).forEach((member) => {
+          member.dataset.state = state;
+          const av = member.querySelector(".team-avatar"); if (av) av.dataset.botState = botStateFor(state);
+        });
         const check = document.querySelector(`[data-check="${d.key}"]`);
         if (check) {
           check.dataset.state = state;
@@ -362,14 +365,17 @@ ${App.state.claimMailsText}`);
           check.textContent = `${d.label} ${mark}`;
         }
       }
-      const front = document.querySelector('[data-member="front"]');
-      if (front) {
-        front.dataset.state = App.state.agentTurnEnded ? "done" : "working";
-        const av = front.querySelector(".team-avatar");
-        if (av) av.dataset.botState = App.state.agentTurnEnded ? "done" : "working";
+      const fronts = document.querySelectorAll('[data-member="front"]');
+      if (fronts.length) {
+        const frontState = App.state.agentTurnEnded ? "done" : "working";
+        fronts.forEach((front) => {
+          front.dataset.state = frontState;
+          const av = front.querySelector(".team-avatar");
+          if (av) av.dataset.botState = frontState;
+        });
         const check = document.querySelector('[data-check="front"]');
         if (check) {
-          check.dataset.state = front.dataset.state;
+          check.dataset.state = frontState;
           check.textContent = `Manager ${App.state.agentTurnEnded ? "✓" : "…"}`;
         }
       }
@@ -656,6 +662,18 @@ ${App.state.claimMailsText}`);
     return outcome;
   }
 
+  // Compact horizontal status strip at the top of the team chat:
+  // bot + role + status dot. No left rail during work or verdict.
+  static statusStrip() {
+    const states = App.state.deskStates || {};
+    return `<ul class="team-strip" aria-label="Team status">${TEAM.map((m) => {
+      const state = m.key === "front"
+        ? (App.state.agentTurnEnded ? "done" : App.state.agentRunning ? "working" : "waiting")
+        : (states[m.key]?.state || "waiting");
+      return `<li data-member="${m.key}" data-state="${state}"><span class="team-avatar" data-key="${m.key}" data-bot-state="${botStateFor(state)}" aria-hidden="true">${botAvatar(m.key)}<i class="strip-dot" aria-hidden="true"></i></span><span class="team-member-name">${m.label}</span></li>`;
+    }).join("")}</ul>`;
+  }
+
   static requiredQuestions() {
     const a = App.state.audit;
     const ids = [];
@@ -683,6 +701,7 @@ ${App.state.claimMailsText}`);
       out.innerHTML = `<div class="work-shell waiting-shell" role="status">
         <p class="work-eyebrow">Paused for you</p>
         <h2>Waiting for your answers.</h2>
+        ${App.statusStrip()}
         <p class="waiting-copy">${cleared} of ${total} cleared. Answer in the team chat and the verdict appears.</p>
         <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
         <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>
