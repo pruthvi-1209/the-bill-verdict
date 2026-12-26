@@ -501,7 +501,7 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /Meet your bill team|Tap a member/); // bots themselves are the invitation
   assert.match(html, /aria-label="Bill team"/);
-  assert.match(html, /Introduction only — real work starts when you upload a bill/);
+  assert.doesNotMatch(html, /Introduction only/);
   for (const key of ["front", "bill", "policy", "claim", "rights"]) {
     assert.ok(html.includes(`data-intro="${key}"`), key);
   }
@@ -909,4 +909,20 @@ test("no network graph lines or pulses; bots clean with status glow", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /drop-shadow\(0 14px 16px/); // soft shadow kept
+});
+
+
+test("approved neutral premium landing and pause card, no extra colours", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(html, /Know before you pay\./);
+  assert.match(html, /Upload the bill\. Your team checks it\./);
+  assert.doesNotMatch(html, /Introduction only|Meet your bill team|Tap a member/);
+  assert.match(css, /body\.assistant-hidden:not\(\.agent-room-on\) \.rail-scroll\{[^}]*text-align:center/);
+  assert.match(css, /\.team-intro\[data-mode=network\] \.node-front\{left:50%;top:68%/);
+  assert.match(css, /\.intro-name\{[^}]*backdrop-filter:blur/); // glass role pills
+  assert.match(css, /\.intro-member \.status-dot\{/);
+  assert.match(css, /\.team-pause\{[^}]*background:#fff;border:1px solid var\(--line\)/);
+  assert.doesNotMatch(css, /#fff4e0|#fff8e6|#7a4a00/); // no orange pause/question wash
+  assert.match(css, /body\.agent-room-on:not\(\.verdict-revealed\) \.assistant\{display:none\}/);
 });

@@ -24,9 +24,8 @@
   <aside class="rail" data-mobile-view="check" aria-labelledby="check-heading">
     <div class="rail-scroll">
       <div class="rail-hero">
-      <p class="eyebrow">Hospital bill + insurance</p>
-      <h1 id="check-heading">Know before<br>you pay.</h1>
-      <p class="hero-sub">Upload the bill. Get the verdict.</p>
+      <h1 id="check-heading">Know before you pay.</h1>
+      <p class="hero-sub">Upload the bill. Your team checks it.</p>
 
       <label class="upload-pill">Upload bill
         <input id="bill-file" type="file" accept=".pdf,.txt,.csv,.md,application/pdf,text/plain">
@@ -90,11 +89,11 @@
       <article class="team-intro" id="team-intro" data-mode="network" aria-label="Bill team">
         <div class="card-top"><span class="intro-heading"><button type="button" id="intro-back" class="intro-back" hidden>‹ Back to team</button></span></div>
         <div class="team-stage" id="team-stage" data-selected="front" role="group" aria-label="Team members">
-          <button type="button" class="intro-member node-front" data-intro="front" aria-pressed="false" aria-label="Manager"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="front" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="front" src="assets/avatars/maya.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Manager</span></button>
-          <button type="button" class="intro-member node-bill" data-intro="bill" aria-pressed="false" aria-label="Bill Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="bill" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="bill" src="assets/avatars/bina.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Bill Desk</span></button>
-          <button type="button" class="intro-member node-policy" data-intro="policy" aria-pressed="false" aria-label="Policy Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="policy" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="policy" src="assets/avatars/pia.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Policy Desk</span></button>
-          <button type="button" class="intro-member node-claim" data-intro="claim" aria-pressed="false" aria-label="Claim Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="claim" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="claim" src="assets/avatars/clara.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Claim Desk</span></button>
-          <button type="button" class="intro-member node-rights" data-intro="rights" aria-pressed="false" aria-label="Rights Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="rights" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="rights" src="assets/avatars/rhea.svg" alt="" loading="lazy" decoding="async"></span><span class="intro-name">Rights Desk</span></button>
+          <button type="button" class="intro-member node-front" data-intro="front" aria-pressed="false" aria-label="Manager"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="front" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="front" src="assets/avatars/maya.svg" alt="" loading="lazy" decoding="async"><i class="status-dot" aria-hidden="true"></i></span><span class="intro-name">Manager</span></button>
+          <button type="button" class="intro-member node-bill" data-intro="bill" aria-pressed="false" aria-label="Bill Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="bill" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="bill" src="assets/avatars/bina.svg" alt="" loading="lazy" decoding="async"><i class="status-dot" aria-hidden="true"></i></span><span class="intro-name">Bill Desk</span></button>
+          <button type="button" class="intro-member node-policy" data-intro="policy" aria-pressed="false" aria-label="Policy Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="policy" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="policy" src="assets/avatars/pia.svg" alt="" loading="lazy" decoding="async"><i class="status-dot" aria-hidden="true"></i></span><span class="intro-name">Policy Desk</span></button>
+          <button type="button" class="intro-member node-claim" data-intro="claim" aria-pressed="false" aria-label="Claim Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="claim" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="claim" src="assets/avatars/clara.svg" alt="" loading="lazy" decoding="async"><i class="status-dot" aria-hidden="true"></i></span><span class="intro-name">Claim Desk</span></button>
+          <button type="button" class="intro-member node-rights" data-intro="rights" aria-pressed="false" aria-label="Rights Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="rights" data-bot-state="listening" aria-hidden="true"><img class="bot-avatar" data-bot="rights" src="assets/avatars/rhea.svg" alt="" loading="lazy" decoding="async"><i class="status-dot" aria-hidden="true"></i></span><span class="intro-name">Rights Desk</span></button>
         <div class="intro-panel" id="intro-panel" hidden>
           <div class="intro-chat" aria-live="polite">
           <span class="team-avatar intro-speaker-avatar" data-key="front" data-bot-state="listening" id="intro-avatar" role="img" aria-label="Manager bot avatar"><img class="bot-avatar" data-bot="front" src="assets/avatars/maya.svg" alt="" loading="lazy" decoding="async"></span>
@@ -111,8 +110,7 @@
         </div>
         </div>
       </article>
-      <p class="empty-caption">Introduction only — real work starts when you upload a bill. Your verdict appears here.</p>
-    </div>
+          </div>
     <div id="result" aria-live="polite"></div>
     <dialog id="term-dialog" aria-label="Term explanation"></dialog>
   </section>
