@@ -770,7 +770,7 @@ test("live defects: peer name, terminal desks, verdict guard, Gemini primary, av
   assert.match(proxy, /X-BillVerdict-Provider": "openrouter-free"/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /settleDeskStates\(desks, outcome\.status\)/);
-  assert.match(app, /resolve\("timeout"\), 55000/);
+  assert.match(app, /resolve\("timeout"\), 28000/); // fail-fast, no 56s wait
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.team-members li\{overflow:hidden\}/);
   assert.match(css, /\.work-avatar\{overflow:hidden/);
@@ -807,7 +807,7 @@ test("Policy peer timeout: bounded fallback, main Gemini proxy, retry-only, no s
   } finally { globalThis.fetch = originalFetch; }
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /only: failed/); // retry reruns failed desks only
-  assert.match(app, /only \? 40000 : 15000/); // bounded queue, no assistant-busy minutes
+  assert.match(app, /only \? 12000 : 8000/); // bounded queue, no assistant-busy minutes
   assert.match(app, /App\.resetQuestionState\(\); \/\/ no stale grievance/);
   assert.match(app, /agentTurnEnded && !App\.state\.agentRunning && App\.state\.deskStates/);
   const deploy = readFileSync(new URL("../docs/deploy.md", import.meta.url), "utf8");
@@ -925,4 +925,24 @@ test("approved neutral premium landing and pause card, no extra colours", () => 
   assert.match(css, /\.team-pause\{[^}]*background:#fff;border:1px solid var\(--line\)/);
   assert.doesNotMatch(css, /#fff4e0|#fff8e6|#7a4a00/); // no orange pause/question wash
   assert.match(css, /body\.agent-room-on:not\(\.verdict-revealed\) \.assistant\{display:none\}/);
+});
+
+test("no loading flash, inline-only questions, readable desk cards, fail-fast Policy", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
+  assert.match(html, /boot-loader/);
+  assert.match(html, /styles\.css\?v=20261226c/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226c/);
+  assert.match(app, /classList\.remove\("booting"\)/);
+  assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
+  assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
+  assert.match(css, /body\.agent-room-on:not\(\.verdict-revealed\) \.assistant\{display:none!important\}/);
+  assert.match(css, /\.work-desks\{grid-template-columns:repeat\(4,minmax\(150px,1fr\)\)\}/);
+  assert.match(css, /\.work-desk-top strong\{white-space:normal;overflow-wrap:normal;word-break:normal/);
+  assert.match(app, /resolve\("timeout"\), 28000/);
+  assert.match(app, /only \? 12000 : 8000/);
+  assert.match(css, /html,body,\.topbar,\.app-shell,\.rail,\.workspace,\.empty-state,\.team-intro,\.team-stage\{background:#fbfbfd\}/);
+  assert.match(css, /\.team-intro \.team-avatar\{background:transparent;box-shadow:none\}/);
 });

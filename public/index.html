@@ -6,11 +6,21 @@
 <title>The Bill Verdict</title>
 <meta name="description" content="Know before you pay. Upload a hospital bill. Get the verdict.">
 <link rel="agent-manifest" href="./agent-manifest.json">
-<link rel="stylesheet" href="./styles.css">
-<script type="module" src="./app.js"></script>
-<script type="module" src="./site.js"></script>
+<style>
+/* Critical first paint: neutral brand only — the old layout never flashes. */
+html,body{margin:0;background:#fbfbfd;color:#1d1d1f;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif}
+body.booting .topbar,body.booting .app-shell,body.booting .mobile-nav{visibility:hidden}
+.boot-loader{display:none}
+body.booting .boot-loader{position:fixed;inset:0;display:grid;place-items:center;background:#fbfbfd;z-index:99}
+.boot-loader strong{font-size:17px;letter-spacing:-.01em}
+.boot-loader span{display:block;margin-top:8px;color:#86868b;font-size:13px;text-align:center}
+</style>
+<link rel="stylesheet" href="./styles.css?v=20261226c">
+<script type="module" src="./app.js?v=20261226c"></script>
+<script type="module" src="./site.js?v=20261226c"></script>
 </head>
-<body data-view="check">
+<body data-view="check" class="assistant-hidden booting">
+<div class="boot-loader" role="status" aria-label="Loading The Bill Verdict"><div><strong>The Bill Verdict</strong><span>Loading your team…</span></div></div>
 <header class="topbar">
   <a class="brand" href="#" aria-label="The Bill Verdict home"><span class="brand-mark" aria-hidden="true">✓</span><strong>The Bill Verdict</strong></a>
   <nav class="top-actions" aria-label="App">

@@ -222,7 +222,7 @@ ${App.state.claimMailsText}`);
   // Real agent orchestration. Code has already parsed/computed the audit
   // (exact maths + fallback); this starts ONE real runtime turn and drives
   // the desk cards only from its stream/consent events. No staged waits.
-  static async assistantEngine(timeoutMs = 20000) {
+  static async assistantEngine(timeoutMs = 8000) {
     if (typeof window === "undefined") return null;
     const slot = window.BillVerdictAssistant;
     if (slot?.engine) return slot.engine;
@@ -474,9 +474,9 @@ ${App.state.claimMailsText}`);
         ? { type: "consent.waiting" }
         : { type: "consent.decision", decision: detail.decision });
       if (detail.phase === "waiting") {
-        // Consent card lives in Ask; make sure the visitor can see it.
-        document.body.classList.remove("assistant-hidden");
-        if (window.matchMedia("(max-width: 820px)").matches) App.setView("assistant");
+        // Consent pauses inline in the centre team chat only; the right
+        // panel stays hidden until the verdict/Manager.
+        if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
       } else if (window.matchMedia("(max-width: 820px)").matches) {
         App.setView("verdict");
       }
@@ -521,7 +521,7 @@ ${App.state.claimMailsText}`);
         addFeed({ who: "Manager", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
       } else {
         // Queue behind a chat turn the visitor already started.
-        const queueDeadline = Date.now() + (only ? 40000 : 15000); // bounded queue; never assistant-busy for minutes
+        const queueDeadline = Date.now() + (only ? 12000 : 8000); // bounded queue; never assistant-busy for minutes
         while (engine.isBusy?.() && !skipped && Date.now() < queueDeadline) {
           if (frontLine) frontLine.textContent = only ? "Waiting for the previous team turn to settle, then retrying only the failed desk…" : "Waiting for the current Ask turn to finish…";
           await Promise.race([new Promise((r) => setTimeout(r, 500)), skipPromise]);
@@ -557,7 +557,7 @@ ${App.state.claimMailsText}`);
               addFeed({ who: "Manager", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks).filter((k) => !only || only.includes(k));
-            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started < 30000) { // daily quota: retrying only burns calls
+            if (missing.length && !skipped && !App.state.quotaExhausted && Date.now() - started < 12000) { // daily quota: retrying only burns calls
               addFeed({ who: "Manager", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
@@ -577,7 +577,7 @@ ${App.state.claimMailsText}`);
             turn.then(() => "completed", (error) => ({ error })),
             skipPromise,
             terminalPromise,
-            new Promise((resolve) => setTimeout(() => resolve("timeout"), 55000)),
+            new Promise((resolve) => setTimeout(() => resolve("timeout"), 28000)),
           ]);
           if (raced === "terminal") outcome = App.state.quotaExhausted
             ? { status: "failed", error: "Free AI quota ran out" }
@@ -900,9 +900,13 @@ ${App.state.claimMailsText}`);
     const progress = App.state.gateActive
       ? `${gate.cleared} of ${gate.total} cleared · ${gate.left} required left`
       : `1 of ${cards.length} needs you`;
-    host.innerHTML = `<p class="q-progress">${progress}</p>
+    // Required questions show ONLY inline in the centre chat during work;
+    // the right-panel copy stays hidden (its buttons remain the wiring
+    // target for the inline card) until verdict/Manager.
+    const inlineOnly = !!requiredCard && (App.state.gateActive || App.state.agentRunning || App.state.consentWaiting);
+    host.innerHTML = `<p class="q-progress">${progress}</p>${inlineOnly ? '<div hidden aria-hidden="true">' : ""}
       <article class="q-card">${first.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${first.asker}" data-bot-state="${first.id === "consent" ? "consent" : "listening"}" aria-hidden="true">${botAvatar(first.asker)}</span><span>${teamMember(first.asker).name} asks</span></p>` : ""}<h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
-      ${rest.length ? `<p class="q-next">Next: ${rest.map((c) => c.title).join(" · ")}</p>` : ""}${receipt}`;
+      ${rest.length ? `<p class="q-next">Next: ${rest.map((c) => c.title).join(" · ")}</p>` : ""}${inlineOnly ? "</div>" : ""}${receipt}`;
     host.querySelectorAll("[data-consent-proxy]").forEach((b) => b.onclick = () => {
       const want = b.dataset.consentProxy;
       const buttons = [...document.querySelectorAll("#ns-msgs .ns-consent-actions button")];
@@ -1399,6 +1403,7 @@ ${App.state.claimMailsText}`);
 
   static init() {
     App.hydrateBotAvatars();
+    requestAnimationFrame(() => document.body.classList.remove("booting")); // no old-layout flash
     App.initTeamIntro();
     App.initManagerChips();
     App.initManagerState();
