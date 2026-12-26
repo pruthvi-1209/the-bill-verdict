@@ -534,7 +534,7 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   }
   assert.ok(!html.includes("Farah"), "no stale Farah");
   assert.match(css, /\.team-stage\{position:relative/);
-  assert.match(css, /\.node-front\{left:50%;top:50%/);
+  assert.match(css, /\.node-front\{left:50%;top:47%/);
   assert.match(css, /data-selected=bill\] \.link-bill/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.stage-pulse\{display:none\}/);
   assert.match(app, /stage\.dataset\.selected = key/);
@@ -572,7 +572,10 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.bot-avatar\{[^}]*object-fit:cover/);
   assert.match(css, /\.intro-member \.bot-avatar\{object-fit:contain/);
-  assert.match(css, /linear-gradient\(165deg,#ffffff/); // light stage, no black
+  assert.match(css, /\.team-intro\{[^}]*background:none;border:0/); // blended into page, no card/blue panel
+  assert.match(css, /@keyframes bot-float/); // bots idle-animate
+  assert.match(css, /@keyframes maya-breathe/);
+  assert.doesNotMatch(css, /linear-gradient\(165deg,#ffffff/); // no blue stage panel
   assert.doesNotMatch(css, /linear-gradient\(165deg,#0b1226/);
 });
 
