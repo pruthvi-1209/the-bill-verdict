@@ -178,7 +178,8 @@ ${App.state.claimMailsText}`);
     if (!out) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const run = ++App.state.workRun;
-    const desks = App.deskWork(a, context);
+    let desks = App.deskWork(a, context);
+    if (context.mode === "claim-mails") desks = [desks[2], desks[1], desks[0], desks[3]];
     const title = context.mode === "claim-mails" ? "Rescanning claim mails"
       : context.sample ? "Desks at work · Sample" : "Desks at work";
     out.innerHTML = `
@@ -566,7 +567,7 @@ ${App.state.claimMailsText}`);
       App.state.version += 2;
       setBillStatus(mode === "claim-mails" ? "Claim Desk rescanning mails…" : "Desks working…");
       await App.showDeskWork(audit, { mode, sample, hasPolicy });
-      App.state.animateVerdict = true;
+      App.state.animateVerdict = false;
       App.render();
       return true;
     };
