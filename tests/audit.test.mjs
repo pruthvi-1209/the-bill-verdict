@@ -284,3 +284,13 @@ test("needs-you queue shows real question cards above Ask", () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /#needs-you\{[^}]*overflow-y:auto/);
 });
+
+test("verdict and Ask are gated until required questions clear", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /Waiting for your answers/);
+  assert.match(app, /requiredQuestions\(\)/);
+  assert.match(app, /maybeReveal\(\)/);
+  assert.match(app, /cleared ·/);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /body\.questions-gate #agent-app/);
+});

@@ -11,6 +11,7 @@ export class App {
     audit: null, grievance: "", sentLog: [], consentLog: [], activeTab: "Findings",
     workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
     consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
+    gateActive: false, gateTotal: 0,
   };
 
   static page = {
@@ -250,6 +251,9 @@ ${App.state.claimMailsText}`);
 
     // Left rail becomes the Agent Room: same real events, bot-to-bot feed.
     document.body.classList.add("agent-room-on");
+    document.body.classList.add("questions-gate");
+    App.state.gateActive = true;
+    App.state.dismissedQuestions.retry = false;
     const room = document.querySelector(".agent-room");
     const roomFeed = document.querySelector("#agent-room-feed");
     const roomStatus = document.querySelector("#agent-room-status");
@@ -327,6 +331,7 @@ ${App.state.claimMailsText}`);
           : "Policy Desk consent given.";
       }
       App.renderNeedsYou();
+      if (!App.state.agentRunning && App.state.gateActive) App.maybeReveal();
       handleEvent(detail.phase === "waiting"
         ? { type: "consent.waiting" }
         : { type: "consent.decision", decision: detail.decision });
@@ -437,8 +442,51 @@ ${App.state.claimMailsText}`);
     App.state.agentOutcome = agentOutcome(desks, { ...outcome, elapsedMs: Date.now() - started });
     if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Audit trail — New bill restores the start screen.`;
     App.state.lastAgentContext = context;
+    App.state.gateTotal = Math.max(App.state.gateTotal, App.requiredQuestions().length);
     App.renderNeedsYou();
     return outcome;
+  }
+
+  static requiredQuestions() {
+    const a = App.state.audit;
+    const ids = [];
+    if (App.state.consentWaiting) ids.push("consent");
+    if (a) {
+      for (const l of a.lines.filter((x) => x.unclear && !App.state.definitions[x.id] && !App.state.flags[`line-${x.id}`])) ids.push(`unclear-${l.id}`);
+      if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !App.state.dismissedQuestions.retry && !App.state.agentRunning && !App.state.consentWaiting) ids.push("retry");
+    }
+    return ids;
+  }
+
+  static renderWaiting() {
+    const out = document.querySelector("#result");
+    if (!out) return;
+    const remaining = App.requiredQuestions().length;
+    const cleared = Math.max(0, App.state.gateTotal - remaining);
+    out.innerHTML = `<div class="work-shell waiting-shell" role="status">
+      <p class="work-eyebrow">Verdict gated</p>
+      <h2>Waiting for your answers.</h2>
+      <p class="waiting-copy">${cleared} of ${App.state.gateTotal} cleared. The verdict appears only after every required question is answered — decline, flag, or choose an honest option to clear each one. Optional sharpening never blocks.</p>
+      <p class="waiting-copy">${App.esc(App.state.agentOutcome || "Agents working…")}</p>
+    </div>`;
+    App.renderNeedsYou();
+  }
+
+  // Reveal verdict + Ask only when required queue is empty.
+  static maybeReveal() {
+    const required = App.requiredQuestions();
+    if (required.length) {
+      if (!App.state.gateActive) { App.state.gateActive = true; App.state.gateTotal = required.length; }
+      App.state.gateTotal = Math.max(App.state.gateTotal, required.length);
+      document.body.classList.add("questions-gate");
+      App.renderWaiting();
+      return false;
+    }
+    App.state.gateActive = false;
+    App.state.gateTotal = 0;
+    document.body.classList.remove("questions-gate");
+    App.render();
+    return true;
   }
 
   // Right rail question queue: cards only when a real decision/input is
@@ -466,21 +514,21 @@ ${App.state.claimMailsText}`);
             <button type="button" data-q-flag="${l.id}">Not mine — flag</button></div>` });
       }
       const email = App.state.hospitalEmailOverride || a.hospitalEmail;
-      if (a.questionable > 0 && !email && !dismissed.email) cards.push({ id: "email", title: "Hospital email?",
+      if (!App.state.gateActive && a.questionable > 0 && !email && !dismissed.email) cards.push({ id: "email", title: "Hospital email?",
         why: "Needed to open your mail app with the grievance. We never guess it.",
         body: `<input id="q-email" type="email" placeholder="billing@hospital.example" aria-label="Hospital email">
           <div class="q-actions"><button type="button" class="cta" data-q-email>Save email</button>
-          <button type="button" data-q-dismiss="email">Later</button></div>` });
+          <button type="button" data-q-dismiss="email">Not now</button></div>` });
       const noPolicy = !a.policy?.sumInsured;
       const noPrev = !a.policy?.previousClaimsDeclared && !(a.policy?.claimMails?.length);
-      if ((noPolicy || noPrev) && !dismissed.sharpen) cards.push({ id: "sharpen", title: noPolicy ? "Add your policy?" : "Previous claims?",
+      if (!App.state.gateActive && (noPolicy || noPrev) && !dismissed.sharpen) cards.push({ id: "sharpen", title: (noPolicy ? "Add your policy?" : "Previous claims?") + " (optional)",
         why: noPolicy ? "Policy terms sharpen payout maths beyond sample terms." : "Paid claim mails validate remaining cover.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-sharpen>Add claim mails / policy</button>
-          <button type="button" data-q-dismiss="sharpen">Later</button></div>` });
-      if (a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", title: "Approve the grievance letter?",
+          <button type="button" data-q-dismiss="sharpen">Not now</button></div>` });
+      if (!App.state.gateActive && a.questionable > 0 && email && !dismissed.approval) cards.push({ id: "approval", title: "Approve the grievance letter?",
         why: "Nothing sends without your exact approval in the Action tab.",
         body: `<div class="q-actions"><button type="button" class="cta" data-q-review>Review exact letter</button>
-          <button type="button" data-q-dismiss="approval">Later</button></div>` });
+          <button type="button" data-q-dismiss="approval">Not now</button></div>` });
       if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && !App.state.agentRunning) {
         cards.push({ id: "retry", title: "Agents didn't finish. Retry?",
           why: App.esc(App.state.agentOutcome),
@@ -494,7 +542,11 @@ ${App.state.claimMailsText}`);
       return;
     }
     const [first, ...rest] = cards;
-    host.innerHTML = `<p class="q-progress">1 of ${cards.length} needs you</p>
+    const requiredLeft = App.requiredQuestions().length;
+    const progress = App.state.gateActive
+      ? `${Math.max(0, App.state.gateTotal - requiredLeft)} of ${App.state.gateTotal} cleared · ${requiredLeft} required left`
+      : `1 of ${cards.length} needs you`;
+    host.innerHTML = `<p class="q-progress">${progress}</p>
       <article class="q-card"><h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
       ${rest.length ? `<p class="q-next">Next: ${rest.map((c) => c.title).join(" · ")}</p>` : ""}${receipt}`;
     host.querySelectorAll("[data-consent-proxy]").forEach((b) => b.onclick = () => {
@@ -515,10 +567,11 @@ ${App.state.claimMailsText}`);
       const input = host.querySelector(`#q-define-${b.dataset.qDefine}`);
       if (!input.value.trim()) return;
       App.page.addNoteFlag({ target: b.dataset.qDefine, definition: input.value.trim(), category: input.dataset.category || "Miscellaneous" });
-      App.page.runAudit(); App.page.draftGrievance();
+      App.state.suppressRender = true; App.page.runAudit(); App.page.draftGrievance(); App.state.suppressRender = false;
+      App.maybeReveal();
     });
     host.querySelectorAll("[data-q-flag]").forEach((b) => b.onclick = () => {
-      App.page.addNoteFlag({ target: `line-${b.dataset.qFlag}`, flag: true }); App.render();
+      App.page.addNoteFlag({ target: `line-${b.dataset.qFlag}`, flag: true }); App.maybeReveal();
     });
     const emailBtn = host.querySelector("[data-q-email]");
     if (emailBtn) emailBtn.onclick = () => {
@@ -529,7 +582,8 @@ ${App.state.claimMailsText}`);
       App.render();
     };
     host.querySelectorAll("[data-q-dismiss]").forEach((b) => b.onclick = () => {
-      App.state.dismissedQuestions[b.dataset.qDismiss] = true; App.renderNeedsYou();
+      App.state.dismissedQuestions[b.dataset.qDismiss] = true;
+      if (b.dataset.qDismiss === "retry") App.maybeReveal(); else App.renderNeedsYou();
     });
     const sharpen = host.querySelector("[data-q-sharpen]");
     if (sharpen) sharpen.onclick = () => {
@@ -550,11 +604,13 @@ ${App.state.claimMailsText}`);
       if (!App.state.audit || App.state.agentRunning) return;
       App.state.dismissedQuestions.retry = true;
       await App.runRealAgents(App.state.audit, App.state.lastAgentContext || {});
-      App.render();
+      App.maybeReveal();
     };
   }
 
   static render(mailto) {
+    if (App.state.gateActive && App.requiredQuestions().length) { App.renderWaiting(); return; }
+    if (App.state.gateActive) { App.state.gateActive = false; document.body.classList.remove("questions-gate"); }
     const a = App.state.audit;
     const out = document.querySelector("#result");
     if (!a || !out) return;
@@ -867,7 +923,7 @@ ${App.state.claimMailsText}`);
       setBillStatus(mode === "claim-mails" ? "Claim Desk rescanning mails…" : "Real agents working…");
       await App.runRealAgents(audit, { mode, sample, hasPolicy });
       App.state.animateVerdict = false;
-      App.render();
+      App.maybeReveal();
       return true;
     };
 
