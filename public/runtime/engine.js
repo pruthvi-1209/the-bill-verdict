@@ -5,7 +5,7 @@
 // fetch-and-run-locally bridge that turns a peer URL into a runnable Session.
 
 import { parseHocon } from "./hocon.js";
-import { AgentNetwork, validateNetwork, parseExternalAgent, redactSlyData, ChatMessageType, filterSlyData, allowedUpstreamSly } from "./kernel.js";
+import { AgentNetwork, validateNetwork, parseExternalAgent, redactSlyData, ChatMessageType, filterSlyData, allowedUpstreamSly, allowedDownstreamSly, allowedFromDownstreamSly } from "./kernel.js";
 import { LlmClient } from "./llm.js";
 import { ToolSandbox } from "./sandbox.js";
 import { TraceBus } from "./trace.js";
@@ -595,6 +595,57 @@ export class Engine {
     // fall back to starting a normal follow-up turn after a completion race.
     stream.steer = (text) => turnControl.steer(text);
     return stream;
+  }
+
+  // Direct peer delegation for a host page that already did deterministic
+  // work itself: consent precedes any peer fetch, then the peer network runs
+  // locally. Bypasses a Manager delegate call + Manager synthesis (two LLM
+  // calls that only relayed the peer), while keeping the same trace events,
+  // sly_data allowlist and composition bounds as a model-made remote call.
+  streamDirectPeer(ref, requestText, { label = "Policy Desk" } = {}) {
+    const streamToken = `turn-stream-${++this.streamSequence}`;
+    return createTurnEventStream(this.trace, () => this.runDirectPeer(ref, requestText, { label, _streamToken: streamToken }), streamToken);
+  }
+
+  async runDirectPeer(ref, requestText, { label = "Policy Desk", _streamToken } = {}) {
+    if (!this.top) await this.loadTop();
+    const runSpan = this.trace.start("run", { origin: hostOf(this.top.base), input: requestText, streamToken: _streamToken });
+    const composition = {
+      remoteCalls: 1, peerCalls: new Map(), maxRemoteCalls: 4, maxCallsPerPeer: 1,
+      agentCalls: 0, maxAgentCalls: 24, deadline: Date.now() + 90_000,
+    };
+    composition.clock = new DeadlineClock(composition);
+    try {
+      const host = new URL(ref, `${this.top.base}/`).host;
+      const decision = await this.requestConsent({
+        kind: "network", peerLabel: label, peerOrigin: host, requestText,
+        est: { totalTokens: Math.round((requestText.length + 300) / 4) * 2, costText: this.mockLLM ? "$0.00 (mock)" : null },
+      }, composition);
+      if (decision === "decline") {
+        const result = { text: `The user declined to contact ${host}. Proceed without it and note that to the user.`, presentation: null, turnId: runSpan };
+        this.trace.end(runSpan, { answerPreview: result.text.slice(0, 300) });
+        return result;
+      }
+      const chain = [RemoteRegistry.keyOf(this.top.base, this.top.network.name)];
+      const session = await this.resolveRemote(ref, chain, runSpan, this.top.manifest, this.top.base);
+      const callerSpec = this.top.network.getAgentSpec(this.top.network.findFrontMan());
+      const request = {
+        user_message: { type: ChatMessageType.HUMAN, text: requestText },
+        sly_data: filterSlyData(this.slyData, allowedDownstreamSly(callerSpec) || []),
+        chat_filter: { chat_filter_type: "MINIMAL" },
+      };
+      const { result, slyData: returned } = await session.invoke(request, { parentSpan: runSpan, chain, composition });
+      const accepted = filterSlyData(returned, allowedFromDownstreamSly(callerSpec));
+      for (const [key, value] of Object.entries(accepted)) if (key !== "__proto__") this.slyData[key] = value;
+      result.turnId = runSpan;
+      this.trace.end(runSpan, { answerPreview: result.text.slice(0, 300) });
+      return result;
+    } catch (err) {
+      this.trace.fail(runSpan, err);
+      throw err;
+    } finally {
+      composition.clock.end();
+    }
   }
 
   async runTurn(userText, { slyData, interaction, _streamToken, _turnControl } = {}) {

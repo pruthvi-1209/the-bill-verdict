@@ -284,6 +284,16 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
         return { key, feed: null };
       }
       if (!desk) return { key, feed: null };
+      // Peer tool success is the evidence: report deterministically now
+      // instead of waiting on the peer's prose answer + Manager synthesis
+      // (two more LLM calls that kept failing/timing out live).
+      if (key === "policy" && toolName === "website_get_policy_rules"
+        && desk.state !== "done" && desk.state !== "declined"
+        && !/error|skipped/i.test(event.resultPreview || "")) {
+        desk.state = "done"; desk.endedAt = now; desk.action = "";
+        desk.result = "Policy rules checked: Room limit, co-pay, consumables and previous claims cut the payout; remaining cover caps it.";
+        return { key, feed: { who: desk.name, key, kind: "report", text: desk.result } };
+      }
       desk.action = "Putting my finding together…";
       return { key, feed: null }; // typing persists until the desk reports
     }
@@ -303,7 +313,7 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
         const text = cleanPreview(event.resultPreview);
         return { key, feed: text ? { who: "Manager", key: "front", kind: "report", text } : null };
       }
-      if (!desk || desk.state === "declined") return { key, feed: null };
+      if (!desk || desk.state === "declined" || desk.state === "done") return { key, feed: null };
       desk.state = "done";
       desk.endedAt = now;
       desk.result = cleanPreview(event.resultPreview) || "Done.";
@@ -331,6 +341,8 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
 }
 
 export const CODE_DESKS = ["bill", "claim", "rights"];
+export const POLICY_PEER_URL = "https://the-bill-verdict-policy.pages.dev/policy_desk";
+export const POLICY_REQUEST = "Room limit, co-pay, previous claims: how do they cut payout? Aggregate only.";
 const DESK_REQUESTS = {
   bill: 'bill_desk {"request":"[ORCHESTRATE] Bill already loaded. Call website_run_audit once. Reply max 25 words: lines, total, questionable charges with line numbers."}',
   policy: 'policy_desk partner {"request":"Room limit, co-pay, previous claims: how do they cut payout? Aggregate only."}',

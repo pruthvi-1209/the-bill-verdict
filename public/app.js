@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226ab";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226ab";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226ac";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, POLICY_PEER_URL, POLICY_REQUEST, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226ac";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -444,8 +444,9 @@ ${App.state.claimMailsText}`);
     syncTeam();
     if (only?.length) addFeed({ who: "Manager", key: "front", kind: "step",
       text: `Retrying ${only.map((k) => memberOf(k).label).join(", ")} only — the other reports stand.` });
+    addFeed({ who: "Manager", key: "front", kind: "intro", text: "Team, we have a bill to check. I'll manage — everyone report back with evidence, please." });
     // Deterministic code desks report instantly from evidence — no LLM
-    // call burned per desk. Only Policy peer + Manager synthesis use AI.
+    // call burned per desk. Only the Policy peer uses AI (direct delegation).
     for (const key of CODE_DESKS) {
       if (only && !only.includes(key)) continue;
       if (desks[key].state === "done") continue;
@@ -472,7 +473,7 @@ ${App.state.claimMailsText}`);
       if (key && key !== "front") paintDesk(key);
       // Evidence chips ride on the desk's own report bubble, from the same
       // code substrate the agent reported from.
-      const extra = event.type === "agent.completed" && key && key !== "front"
+      const extra = (event.type === "agent.completed" || (event.type === "tool.completed" && key === "policy")) && key && key !== "front"
         ? { chips: evidence[key]?.chips || [], substeps: key === "claim" ? evidence[key]?.substeps || [] : [] }
         : {};
       addFeed(item, extra);
@@ -584,9 +585,13 @@ ${App.state.claimMailsText}`);
           // remains, exactly one retry turn for those desks only. Real events
           // drive the same cards throughout. Overall budget 75s.
           const runTurn = async (only) => {
-            const prompt = orchestrationPrompt({ mode: context.mode, sample: context.sample, claimMailCount, only, exclude: App.state.policyDeclined ? ["policy"] : [] });
+            // Direct peer delegation: no Manager delegate/synthesis LLM
+            // calls. Fall back to the Manager turn only on an old runtime.
+            const stream = typeof engine.streamDirectPeer === "function"
+              ? engine.streamDirectPeer(POLICY_PEER_URL, POLICY_REQUEST, { label: "Policy Desk (separate origin)" })
+              : engine.streamTurn(orchestrationPrompt({ mode: context.mode, sample: context.sample, claimMailCount, only, exclude: App.state.policyDeclined ? ["policy"] : [] }));
             let result = null;
-            for await (const event of engine.streamTurn(prompt)) {
+            for await (const event of stream) {
               handleEvent(event);
               if (event.type === "turn.completed") result = event.result;
               if (event.type === "turn.failed") throw new Error(event.error || "agent turn failed");

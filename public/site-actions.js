@@ -1,6 +1,6 @@
 // Registers The Bill Verdict operations with the agent runtime (actions.module).
 // Only names in agent-manifest.json actions.agentTools become website_* tools.
-import { App } from "./app.js?v=20261226ab";
+import { App } from "./app.js?v=20261226ac";
 
 const DEFS = [
   { name: "get_audit_state", effect: "read", description: "Read the current bill, audit verdict, findings, insurance maths, documents and notes on this page. Call before answering about amounts, and again each turn that needs it.", inputSchema: {"type": "object", "properties": {}, "additionalProperties": false}, execute: (args) => App.page.getState(args) },

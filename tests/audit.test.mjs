@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226ab/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226ab/);
+  assert.match(html, /styles\.css\?v=20261226ac/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226ac/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226ab"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226ac"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226ab"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226ab/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226ac"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226ac/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1306,4 +1306,27 @@ test("Policy retry success is not settled failed; exact tool forced", async () =
   assert.deepEqual(peer.tool_choice, { type: "function", function: { name: "website_get_policy_rules" } });
   const after = normalizeBody({ messages: [{ role: "tool", content: "{}" }], tools });
   assert.equal(after.tool_choice, "none");
+});
+
+test("Direct peer delegation + deterministic Policy report after tool success", async () => {
+  const { initialDeskState, applyAgentEvent, POLICY_PEER_URL, POLICY_REQUEST } =
+    await import("../public/agent-orchestration.js");
+  assert.match(POLICY_PEER_URL, /the-bill-verdict-policy\.pages\.dev\/policy_desk$/);
+  assert.ok(POLICY_REQUEST.length < 140);
+  const desks = initialDeskState();
+  applyAgentEvent(desks, { type: "consent.waiting" });
+  applyAgentEvent(desks, { type: "consent.decision", decision: "allow" });
+  const r = applyAgentEvent(desks, { type: "tool.completed",
+    source: { agent: "policy_desk_agent" }, tool: { name: "website_get_policy_rules" },
+    resultPreview: '{"status":"succeeded","result":{"ok":true}}' });
+  assert.equal(desks.policy.state, "done"); // no waiting on prose/synthesis
+  assert.match(r.feed.text, /Policy rules checked/);
+  const dup = applyAgentEvent(desks, { type: "agent.completed",
+    source: { agent: "policy_desk_agent" }, resultPreview: "late prose" });
+  assert.equal(dup.feed, null); // one report only
+  const engine = readFileSync(new URL("../public/runtime/engine.js", import.meta.url), "utf8");
+  assert.match(engine, /streamDirectPeer/);
+  assert.match(engine, /requestConsent\([\s\S]*resolveRemote/); // consent before peer fetch
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /engine\.streamDirectPeer\(POLICY_PEER_URL, POLICY_REQUEST/);
 });
