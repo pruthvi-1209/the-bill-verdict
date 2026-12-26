@@ -222,19 +222,59 @@ ${App.state.claimMailsText}`);
 
   static init() {
     const billBox = document.querySelector("#bill-text");
+    const billStatus = document.querySelector("#bill-status");
+    const setBillStatus = (text) => { if (billStatus) billStatus.textContent = text; };
+
+    const runFromPage = ({ silent = false } = {}) => {
+      let policy = null;
+      const raw = document.querySelector("#policy-json").value.trim();
+      if (raw) {
+        try { policy = JSON.parse(raw); }
+        catch {
+          if (!silent) alert("Policy JSON is not valid. Fix it or clear it; the bill verdict still works without policy.");
+          return false;
+        }
+      }
+      const claimMailsText = document.querySelector("#claim-mails")?.value || "";
+      const claimMails = claimMailsText ? parseClaimMails(claimMailsText) : null;
+      if (claimMails?.claims.length) {
+        policy = policy || {};
+        policy.previousClaimsTotal = claimMails.previousClaimsTotal;
+        policy.previousClaimsDeclared = true;
+        policy.previousClaimsSource = "claim-mails";
+        policy.claimMails = claimMails.claims;
+        policy.claimMailsIgnored = claimMails.ignored;
+        document.querySelector("#previous-claims").value = claimMails.previousClaimsTotal;
+      } else {
+        const prev = Number(document.querySelector("#previous-claims").value || 0);
+        if (policy && prev) { policy.previousClaimsTotal = prev; policy.previousClaimsDeclared = true; }
+      }
+      const parsed = App.page.parseBill({ billText: billBox.value, claimMailsText, policy });
+      if (!parsed.ok) {
+        if (!silent) alert(parsed.reason);
+        return false;
+      }
+      App.page.runAudit();
+      App.page.draftGrievance();
+      return true;
+    };
+
     document.querySelector("#sample-btn").onclick = async () => {
+      setBillStatus("Reading sample bill…");
       billBox.value = await (await fetch("./sample-bill.txt")).text();
       document.querySelector("#policy-json").value = JSON.stringify(SAMPLE_POLICY, null, 2);
       const claimBox = document.querySelector("#claim-mails");
       if (claimBox) claimBox.value = "";
       document.querySelector("#previous-claims").value = 0;
+      if (runFromPage()) setBillStatus("Sample bill read. Verdict is ready below.");
     };
+
     document.querySelector("#bill-file").onchange = async (e) => {
       const f = e.target.files[0];
       if (!f) return;
       try {
+        setBillStatus(`Reading ${f.name}…`);
         if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") {
-          billBox.value = "Reading PDF in your browser…";
           const { extractPdfText } = await import("./pdf-text.js");
           billBox.value = await extractPdfText(f);
         } else {
@@ -245,11 +285,15 @@ ${App.state.claimMailsText}`);
           document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
           if (policy.previousClaimsTotal) document.querySelector("#previous-claims").value = policy.previousClaimsTotal;
         }
+        if (runFromPage()) setBillStatus(`Bill read: ${f.name}. Verdict is ready below — no text conversion needed from you.`);
+        else setBillStatus(`Bill read: ${f.name}. Press “Run the four desks” for the verdict.`);
       } catch (error) {
         billBox.value = "";
+        setBillStatus("This bill could not be read.");
         alert(error?.message || "This file could not be read. Paste the bill text instead.");
       }
     };
+
     const claimMailFiles = document.querySelector("#claim-mail-files");
     if (claimMailFiles) claimMailFiles.onchange = async (e) => {
       const files = [...e.target.files];
@@ -272,33 +316,15 @@ ${App.state.claimMailsText}`);
           policy.claimMailsIgnored = claimMails.ignored;
           policyBox.value = JSON.stringify(policy, null, 2);
         }
+        if (billBox.value.trim().length >= 20 && runFromPage({ silent: true })) {
+          setBillStatus("Claim mails read. Verdict updated below.");
+        }
       } catch {
         alert("These claim mail files could not be read. Paste the claim settlement emails instead.");
       }
     };
-    document.querySelector("#run-btn").onclick = () => {
-      let policy = null;
-      const raw = document.querySelector("#policy-json").value.trim();
-      if (raw) { try { policy = JSON.parse(raw); } catch { alert("Policy JSON is not valid. Fix it or clear it; the bill verdict still works without policy."); return; } }
-      const claimMailsText = document.querySelector("#claim-mails")?.value || "";
-      const claimMails = claimMailsText ? parseClaimMails(claimMailsText) : null;
-      if (claimMails?.claims.length) {
-        policy = policy || {};
-        policy.previousClaimsTotal = claimMails.previousClaimsTotal;
-        policy.previousClaimsDeclared = true;
-        policy.previousClaimsSource = "claim-mails";
-        policy.claimMails = claimMails.claims;
-        policy.claimMailsIgnored = claimMails.ignored;
-        document.querySelector("#previous-claims").value = claimMails.previousClaimsTotal;
-      } else {
-        const prev = Number(document.querySelector("#previous-claims").value || 0);
-        if (policy && prev) { policy.previousClaimsTotal = prev; policy.previousClaimsDeclared = true; }
-      }
-      const parsed = App.page.parseBill({ billText: billBox.value, claimMailsText, policy });
-      if (!parsed.ok) { alert(parsed.reason); return; }
-      App.page.runAudit();
-      App.page.draftGrievance();
-    };
+
+    document.querySelector("#run-btn").onclick = () => runFromPage();
   }
 }
 

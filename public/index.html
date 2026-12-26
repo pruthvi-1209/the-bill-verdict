@@ -33,14 +33,18 @@
 <main>
 <section id="check" aria-labelledby="check-heading">
   <h2 id="check-heading">Check a bill</h2>
-  <p>Synthetic sample data is labelled. Do not paste a real patient's bill into a public demo. PDF text is read in your browser; scanned-image PDFs need OCR and are not supported yet.</p>
-  <label>Hospital bill text
-    <textarea id="bill-text" rows="14" placeholder="Paste the itemised hospital bill here"></textarea>
-  </label>
+  <p>Synthetic sample data is labelled. Do not upload a real patient's bill into a public demo. Upload the bill PDF and the verdict appears directly — you do not need to convert it to text or read extracted text. Bill lines are read silently in your browser for exact maths; scanned-image PDFs and bill photos need OCR/vision and are not supported yet.</p>
   <div class="row">
-    <button id="sample-btn" type="button">Load sample bill + policy</button>
-    <label class="file">Upload bill PDF / text <input id="bill-file" type="file" accept=".pdf,.txt,.csv,.md,application/pdf,text/plain"></label>
+    <label class="file">Upload bill PDF <input id="bill-file" type="file" accept=".pdf,.txt,.csv,.md,application/pdf,text/plain"></label>
+    <button id="sample-btn" type="button">Try sample bill</button>
   </div>
+  <p id="bill-status" role="status">No bill selected yet.</p>
+  <details>
+    <summary>Paste bill text instead / view extracted text</summary>
+    <label>Hospital bill text
+      <textarea id="bill-text" rows="14" placeholder="Paste the itemised hospital bill here"></textarea>
+    </label>
+  </details>
   <details>
     <summary>Optional: policy and previous claims (sharper verdict)</summary>
     <p>Upload or paste policy terms later if you are in a hurry. Previous paid claims can come from claim settlement emails instead of the policy document: paste or upload those mails below and only final paid settlements are counted. Duplicate, rejected, pending and pre-authorisation mails are ignored. Inbox auto-fetch needs an email connection and consent; it is not live in this public demo. The Bill Verdict never asks for your insurer password.</p>
