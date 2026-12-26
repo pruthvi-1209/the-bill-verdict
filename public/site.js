@@ -49,6 +49,7 @@ export class AssistantMount {
         sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
       });
       AssistantMount.engine = booted.engine;
+      AssistantMount.trackTurns(booted.engine);
       AssistantMount.defaultReview = booted.engine.onActionConfirm;
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
@@ -61,11 +62,13 @@ export class AssistantMount {
         AssistantMount.greet();
         AssistantMount.markChat();
       }
+      AssistantMount.publish(booted.engine);
       return booted.engine;
     } catch (error) {
       // The page must keep working without the assistant.
       status.textContent = "The assistant could not load. You can still use the page directly.";
       console.error("Assistant startup failed", error);
+      AssistantMount.publish(null);
       return null;
     }
   }
@@ -77,6 +80,37 @@ export class AssistantMount {
    * :param engine: The runtime's engine.
    * :return: True when the site uses a real model, does not pay for it, and has no key.
    */
+  /**
+   * Count live turns (chat or programmatic) so the page never starts a second
+   * agent turn over a running one. Wraps streamTurn; steer is preserved.
+   */
+  static trackTurns(engine) {
+    if (engine.__billVerdictTracked) return;
+    engine.__billVerdictTracked = true;
+    let active = 0;
+    const original = engine.streamTurn.bind(engine);
+    engine.isBusy = () => active > 0;
+    engine.streamTurn = (text, options) => {
+      const stream = original(text, options);
+      active++;
+      const wrapped = (async function* () {
+        try { yield* stream; } finally { active--; }
+      })();
+      wrapped.steer = stream.steer;
+      return wrapped;
+    };
+  }
+
+  /** Publish the engine for the page's real-agent orchestration. */
+  static publish(engine) {
+    if (typeof window === "undefined") return;
+    const ready = window.BillVerdictAssistant?.ready;
+    const resolve = window.BillVerdictAssistant?._resolve;
+    window.BillVerdictAssistant = { engine, ready: ready || Promise.resolve(engine) };
+    if (resolve) resolve(engine);
+    window.dispatchEvent(new CustomEvent("billverdict:assistant-ready", { detail: { ok: !!engine } }));
+  }
+
   static markChat() {
     const input = document.querySelector("#ns-input");
     if (input) input.setAttribute("data-agent-check", "input");
@@ -155,9 +189,15 @@ export class AssistantMount {
   static async consent(info) {
     // defaultConsent() adds the card at once. The card has no role, and the stylesheet
     // hides the status line while it waits, so name the card and focus its title.
+    window.dispatchEvent(new CustomEvent("billverdict:consent", {
+      detail: { phase: "waiting", peerLabel: info?.peerLabel || "Policy Desk", peerOrigin: info?.peerOrigin || "" },
+    }));
     const answer = AssistantMount.defaultConsent(info);
     AssistantMount.focusConsentCard();
     const decision = await answer;
+    window.dispatchEvent(new CustomEvent("billverdict:consent", {
+      detail: { phase: "decision", decision, peerLabel: info?.peerLabel || "Policy Desk" },
+    }));
     // Answering the card removes its buttons, so focus may fall to the page body.
     AssistantMount.keepFocusInChat();
     return decision;
@@ -311,5 +351,8 @@ export class AssistantMount {
 
 // Boot only in a browser. Node tests import this file to check the dialog's words.
 if (typeof window !== "undefined") {
+  let resolveReady;
+  const ready = new Promise((resolve) => { resolveReady = resolve; });
+  window.BillVerdictAssistant = { engine: null, ready, _resolve: resolveReady };
   await AssistantMount.start();
 }

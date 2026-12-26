@@ -347,3 +347,21 @@ body>dialog button{margin-right:8px}
   .work-avatar{width:36px;height:36px}
   .work-feed{max-height:92px}
 }
+
+/* Real agent orchestration states */
+.work-head-side{display:flex;align-items:center;gap:14px;flex:0 0 auto}
+.work-elapsed{color:var(--faint);font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.work-front{margin:6px 0 0;color:var(--muted);font-size:14.5px}
+.work-desk[data-state=consent]{opacity:1;transform:none;box-shadow:var(--shadow);outline:2px solid #f5a623}
+.work-desk[data-state=failed],.work-desk[data-state=declined],.work-desk[data-state=skipped]{opacity:.78;transform:none}
+.work-desk[data-state=consent] .work-avatar{background:#f5a623;color:#fff;animation:desk-pulse 1s ease-in-out infinite}
+.work-desk[data-state=failed] .work-avatar{background:#fdecea;color:var(--bad)}
+.work-desk[data-state=declined] .work-avatar,.work-desk[data-state=skipped] .work-avatar{background:#e8e8ed;color:var(--muted)}
+.work-desk[data-state=consent] .work-status{color:#b26a00}
+.work-desk[data-state=failed] .work-status{color:var(--bad)}
+.work-desk[data-state=consent] .work-progress{display:block}
+.work-tools{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.work-tools:empty{display:none}
+.work-tools code{background:#eef4ff;color:var(--blue);border-radius:7px;padding:2px 7px;font-size:11.5px}
+.work-note{margin:0;color:var(--faint);font-size:12.5px;text-align:center}
+.agent-outcome{margin:14px 0 0;background:#f5f5f7;border-radius:12px;padding:9px 13px;color:var(--muted);font-size:13.5px;font-weight:550}

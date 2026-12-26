@@ -1,6 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
+import { DESKS, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -8,7 +9,7 @@ export class App {
   static state = {
     version: 0, billText: "", claimMailsText: "", claimMails: null, policy: null, definitions: {}, notes: {}, flags: {},
     audit: null, grievance: "", sentLog: [], consentLog: [], activeTab: "Findings",
-    workRun: 0, animateVerdict: false, sourceLabel: "",
+    workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
   };
 
   static page = {
@@ -47,7 +48,7 @@ ${App.state.claimMailsText}`);
       const audit = computeAudit(parseBill(App.state.billText), App.state.policy || {}, App.state.definitions);
       App.state.audit = audit;
       App.state.version++;
-      if (typeof document !== "undefined") App.render();
+      if (typeof document !== "undefined" && !App.state.suppressRender) App.render();
       return { ok: true, version: App.state.version, ...App.page.getState().audit };
     },
     explainTerm(args = {}) {
@@ -173,27 +174,44 @@ ${App.state.claimMailsText}`);
     ];
   }
 
-  static async showDeskWork(a, context = {}) {
+  // Real agent orchestration. Code has already parsed/computed the audit
+  // (exact maths + fallback); this starts ONE real runtime turn and drives
+  // the desk cards only from its stream/consent events. No staged waits.
+  static async assistantEngine(timeoutMs = 20000) {
+    if (typeof window === "undefined") return null;
+    const slot = window.BillVerdictAssistant;
+    if (slot?.engine) return slot.engine;
+    if (!slot?.ready) return null;
+    return Promise.race([
+      slot.ready,
+      new Promise((resolve) => setTimeout(() => resolve(window.BillVerdictAssistant?.engine || null), timeoutMs)),
+    ]);
+  }
+
+  static async runRealAgents(a, context = {}) {
     const out = document.querySelector("#result");
-    if (!out) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!out) return { status: "unavailable" };
     const run = ++App.state.workRun;
-    let desks = App.deskWork(a, context);
-    if (context.mode === "claim-mails") desks = [desks[2], desks[1], desks[0], desks[3]];
-    const title = context.mode === "claim-mails" ? "Rescanning claim mails"
-      : context.sample ? "Desks at work · Sample" : "Desks at work";
+    const desks = initialDeskState();
+    const evidence = Object.fromEntries(App.deskWork(a, context).map((d) => [d.key, d]));
+    const started = Date.now();
+    const title = context.mode === "claim-mails" ? "Claim Desk rescanning · real agents"
+      : context.sample ? "Real agents at work · Sample" : "Real agents at work";
     out.innerHTML = `
-    <div class="work-shell" role="status" aria-label="Agents working">
+    <div class="work-shell" role="status" aria-label="Real agents working">
       <div class="work-head"><div><p class="work-eyebrow">${App.esc(title)}</p>
-      <h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning." : "Four desks. One verdict."}</h2></div>
-      <button type="button" id="work-skip" class="text-link">Skip ›</button></div>
+      <h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning." : "Four desks. One verdict."}</h2>
+      <p class="work-front" id="work-front">Starting real agent turn…</p></div>
+      <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
+      <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       <div class="work-desks">
-        ${desks.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
+        ${DESKS.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
           <span class="work-avatar" aria-hidden="true">${d.initial}</span>
           <div class="work-desk-main">
             <div class="work-desk-top"><strong>${d.name}</strong><span class="work-status">Waiting</span></div>
-            <p class="work-action">${App.esc(d.action)}</p>
-            <div class="work-progress"><i></i></div>
+            <p class="work-action">${App.esc(d.waiting)}</p>
+            <div class="work-progress" aria-hidden="true"><i></i></div>
+            <div class="work-tools"></div>
             <div class="work-substeps"></div>
             <p class="work-result" hidden></p>
             <div class="work-chips"></div>
@@ -201,67 +219,151 @@ ${App.state.claimMailsText}`);
         </article>`).join("")}
       </div>
       <ol class="work-feed" aria-live="polite"></ol>
+      <p class="work-note">Live agent/tool events. Numbers are code-decided; agents explain with evidence.</p>
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
 
-    let skipped = false;
-    out.querySelector("#work-skip")?.addEventListener("click", () => { skipped = true; });
-    const wait = async (ms) => {
-      const end = Date.now() + ms;
-      while (!skipped && run === App.state.workRun && Date.now() < end) {
-        await new Promise((r) => setTimeout(r, Math.min(50, end - Date.now())));
+    const feed = out.querySelector(".work-feed");
+    const frontLine = out.querySelector("#work-front");
+    const elapsedEl = out.querySelector("#work-elapsed");
+    const timer = setInterval(() => {
+      if (elapsedEl && run === App.state.workRun) elapsedEl.textContent = `${Math.floor((Date.now() - started) / 1000)}s`;
+    }, 500);
+    const addFeed = (item) => {
+      if (!item || run !== App.state.workRun) return;
+      const li = document.createElement("li");
+      li.innerHTML = `<strong>${App.esc(item.who)}</strong> ${App.esc(item.text)}`;
+      feed.appendChild(li);
+      feed.scrollTop = feed.scrollHeight;
+      if (item.who === "Front desk" && frontLine) frontLine.textContent = item.text;
+    };
+    const paintDesk = (key) => {
+      const d = desks[key];
+      const card = out.querySelector(`[data-desk="${key}"]`);
+      if (!d || !card) return;
+      card.dataset.state = d.state;
+      const labels = { waiting: "Waiting", working: "Working", consent: "Consent?", done: "Done ✓", failed: "Failed", declined: "Declined", skipped: "Skipped" };
+      card.querySelector(".work-status").textContent = labels[d.state] || d.state;
+      const action = card.querySelector(".work-action");
+      action.textContent = d.action || "";
+      action.hidden = !d.action;
+      card.querySelector(".work-tools").innerHTML = d.tools.map((t) => `<code>${App.esc(t)}</code>`).join("");
+      const result = card.querySelector(".work-result");
+      if (d.result) { result.textContent = d.result; result.hidden = false; }
+      // Code evidence appears only once the real desk has finished/declined:
+      // it is the tool substrate the agent reported from, not a timed reveal.
+      if (["done", "declined", "failed"].includes(d.state)) {
+        const ev = evidence[key];
+        card.querySelector(".work-chips").innerHTML = (ev?.chips || []).map((c) => `<span>${App.esc(c)}</span>`).join("");
+        if (key === "claim" && ev?.substeps?.length) {
+          card.querySelector(".work-substeps").innerHTML = ev.substeps
+            .map((step) => `<p class="work-mail ${step.ok ? "ok" : "ignored"}">${step.ok ? "✓" : "—"} ${App.esc(step.label)}</p>`).join("");
+        }
       }
     };
-    const feed = out.querySelector(".work-feed");
-    const durations = { bill: 650, policy: 550, claim: 500, rights: 500 };
-
-    for (const desk of desks) {
-      if (run !== App.state.workRun) return;
-      const card = out.querySelector(`[data-desk="${desk.key}"]`);
-      const status = card.querySelector(".work-status");
-      card.dataset.state = "working";
-      status.textContent = "Working";
-      if (desk.substeps?.length) {
-        const box = card.querySelector(".work-substeps");
-        for (const step of desk.substeps) {
-          await wait(210);
-          if (run !== App.state.workRun) return;
-          const row = document.createElement("p");
-          row.className = `work-mail ${step.ok ? "ok" : "ignored"}`;
-          row.textContent = `${step.ok ? "✓" : "—"} ${step.label}`;
-          box.appendChild(row);
-        }
-        await wait(240);
-      } else {
-        await wait(durations[desk.key] || 550);
+    const handleEvent = (event) => {
+      const { key, feed: item } = applyAgentEvent(desks, event);
+      if (key && key !== "front") paintDesk(key);
+      addFeed(item);
+    };
+    const onConsent = (e) => {
+      const detail = e.detail || {};
+      handleEvent(detail.phase === "waiting"
+        ? { type: "consent.waiting" }
+        : { type: "consent.decision", decision: detail.decision });
+      if (detail.phase === "waiting") {
+        // Consent card lives in Ask; make sure the visitor can see it.
+        document.body.classList.remove("assistant-hidden");
+        if (window.matchMedia("(max-width: 820px)").matches) App.setView("assistant");
+      } else if (window.matchMedia("(max-width: 820px)").matches) {
+        App.setView("verdict");
       }
-      if (run !== App.state.workRun) return;
-      card.dataset.state = "done";
-      status.textContent = "Done ✓";
-      const result = card.querySelector(".work-result");
-      result.textContent = desk.result;
-      result.hidden = false;
-      card.querySelector(".work-chips").innerHTML = desk.chips.map((c) => `<span>${App.esc(c)}</span>`).join("");
-      const item = document.createElement("li");
-      item.innerHTML = `<strong>${App.esc(desk.name)}</strong> ${App.esc(desk.result)}`;
-      feed.appendChild(item);
-      feed.scrollTop = feed.scrollHeight;
-    }
-    await wait(320);
-  }
+    };
+    window.addEventListener("billverdict:consent", onConsent);
 
-  static animateCounts() {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    document.querySelectorAll("[data-count]").forEach((el) => {
-      const target = Number(el.dataset.count || 0);
-      const start = performance.now();
-      const tick = (now) => {
-        const t = Math.min(1, (now - start) / 650);
-        el.textContent = App.inr(target * (1 - Math.pow(1 - t, 3)));
-        if (t < 1) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
+    let skipped = false;
+    let resolveSkip;
+    const skipPromise = new Promise((resolve) => { resolveSkip = resolve; });
+    out.querySelector("#work-skip")?.addEventListener("click", () => { skipped = true; resolveSkip("skipped"); });
+
+    const lockChat = (lock) => {
+      const input = document.querySelector("#ns-input");
+      const send = document.querySelector("#ns-send");
+      const fresh = document.querySelector("#ns-newchat");
+      if (input) { input.disabled = lock; input.placeholder = lock ? "Agents working on your bill…" : "Type a request…"; }
+      if (send) send.disabled = lock;
+      if (fresh) fresh.disabled = lock;
+    };
+
+    let outcome;
+    try {
+      const engine = await Promise.race([App.assistantEngine(), skipPromise.then(() => "skipped")]);
+      if (engine === "skipped" || skipped) {
+        outcome = { status: "skipped" };
+      } else if (!engine || typeof engine.streamTurn !== "function") {
+        outcome = { status: "unavailable", error: "assistant did not load" };
+        addFeed({ who: "Front desk", text: "Assistant unavailable. Showing code verdict." });
+      } else {
+        // Queue behind a chat turn the visitor already started.
+        const queueDeadline = Date.now() + 90000;
+        while (engine.isBusy?.() && !skipped && Date.now() < queueDeadline) {
+          if (frontLine) frontLine.textContent = "Waiting for the current Ask turn to finish…";
+          await Promise.race([new Promise((r) => setTimeout(r, 500)), skipPromise]);
+        }
+        if (skipped) {
+          outcome = { status: "skipped" };
+        } else if (engine.isBusy?.()) {
+          outcome = { status: "failed", error: "assistant busy" };
+        } else {
+          lockChat(true);
+          App.state.agentRunning = true;
+          App.state.suppressRender = true;
+          const prompt = orchestrationPrompt({
+            mode: context.mode, sample: context.sample,
+            claimMailCount: (a.policy.claimMails?.length || 0) + (a.policy.claimMailsIgnored?.length || 0),
+          });
+          const turn = (async () => {
+            let result = null;
+            for await (const event of engine.streamTurn(prompt)) {
+              handleEvent(event);
+              if (event.type === "turn.completed") result = event.result;
+              if (event.type === "turn.failed") throw new Error(event.error || "agent turn failed");
+            }
+            if (!result) throw new Error("agent turn ended without a result");
+            return result;
+          })();
+          // Keep consuming after skip/timeout so history/busy state settle and
+          // tool renders stay suppressed; the verdict is already revealed.
+          turn.catch(() => {}).finally(() => {
+            App.state.agentRunning = false;
+            App.state.suppressRender = false;
+            lockChat(false);
+          });
+          const raced = await Promise.race([
+            turn.then(() => "completed", (error) => ({ error })),
+            skipPromise,
+            new Promise((resolve) => setTimeout(() => resolve("timeout"), 100000)),
+          ]);
+          if (raced === "completed") outcome = { status: "completed" };
+          else if (raced === "skipped") outcome = { status: "skipped" };
+          else if (raced === "timeout") outcome = { status: "timeout" };
+          else outcome = { status: "failed", error: String(raced.error?.message || raced.error || "agent turn failed") };
+        }
+      }
+    } catch (error) {
+      outcome = { status: "failed", error: String(error?.message || error) };
+    } finally {
+      clearInterval(timer);
+      window.removeEventListener("billverdict:consent", onConsent);
+      if (!App.state.agentRunning) { App.state.suppressRender = false; lockChat(false); }
+    }
+
+    if (outcome.status === "skipped") {
+      for (const d of Object.values(desks)) if (["waiting", "working", "consent"].includes(d.state)) d.state = "skipped";
+    }
+    App.state.deskStates = desks;
+    App.state.agentOutcome = agentOutcome(desks, { ...outcome, elapsedMs: Date.now() - started });
+    return outcome;
   }
 
   static render(mailto) {
@@ -298,7 +400,12 @@ ${App.state.claimMailsText}`);
           <div><span>From your pocket</span><strong data-count="${a.insurance.pocket}">${App.inr(a.insurance.pocket)}</strong></div>
           <div><span>Total bill</span><strong data-count="${a.computedTotal}">${App.inr(a.computedTotal)}</strong></div>
         </div>
-        <div class="card-desks"><span>Bill ✓</span><span>Policy ${previousClaims ? "✓" : "·"}</span><span>Claim ✓</span><span>Rights ${App.state.grievance ? "✓" : "·"}</span><span class="desk-note">${questionableCount} to question · ${documentsHave}/${a.documents.length} docs</span></div>
+        ${App.state.agentOutcome ? `<p class="agent-outcome">${App.esc(App.state.agentOutcome)}</p>` : ""}
+        <div class="card-desks">${DESKS.map((d) => {
+          const st = App.state.deskStates?.[d.key]?.state;
+          const mark = st === "done" ? "✓" : st === "declined" ? "declined" : st === "failed" ? "failed" : st === "skipped" ? "skipped" : "·";
+          return `<span>${d.name.replace(" Desk", "")} ${mark}</span>`;
+        }).join("")}<span class="desk-note">${questionableCount} to question · ${documentsHave}/${a.documents.length} docs</span></div>
         ${(a.advanceReceived || a.preauthorisedAmount || a.netPayable) ? `<p class="hero-foot">${[a.advanceReceived ? `Advance ${App.inr(a.advanceReceived)}` : "", a.preauthorisedAmount ? `Pre-approved ${App.inr(a.preauthorisedAmount)}` : "", a.netPayable ? `Net on bill ${App.inr(a.netPayable)}` : ""].filter(Boolean).join(" · ")}</p>` : ""}
       </div>
 
@@ -396,7 +503,7 @@ ${App.state.claimMailsText}`);
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
     App.wireResult();
-    if (App.state.animateVerdict) { App.state.animateVerdict = false; App.animateCounts(); }
+    
   }
 
   static noteFlag(target) {
@@ -558,15 +665,15 @@ ${App.state.claimMailsText}`);
         if (!silent) alert(parsed.reason);
         return false;
       }
-      // Compute first (exact code maths), then reveal desk-by-desk with the
-      // real intermediate results before the verdict hero appears.
+      // Compute first (exact code maths + fallback), then run ONE real agent
+      // turn; desk cards follow its stream events before verdict reveal.
       const audit = computeAudit(parseBill(App.state.billText), App.state.policy || {}, App.state.definitions);
       App.state.audit = audit;
       App.state.grievance = draftGrievance(audit, Object.values(App.state.notes));
       App.state.sourceLabel = sample ? "Sample" : "";
       App.state.version += 2;
-      setBillStatus(mode === "claim-mails" ? "Claim Desk rescanning mails…" : "Desks working…");
-      await App.showDeskWork(audit, { mode, sample, hasPolicy });
+      setBillStatus(mode === "claim-mails" ? "Claim Desk rescanning mails…" : "Real agents working…");
+      await App.runRealAgents(audit, { mode, sample, hasPolicy });
       App.state.animateVerdict = false;
       App.render();
       return true;

@@ -174,3 +174,44 @@ test("desk work sequence shows actual parsed evidence, not canned copy", async (
   assert.ok(desks[2].substeps.some((s) => /pre-auth — not settlement/.test(s.label)));
   assert.match(desks[3].result, /Grievance drafted/);
 });
+
+test("real agent events drive desk state; no staged completion", async () => {
+  const { initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome } =
+    await import("../public/agent-orchestration.js");
+  const desks = initialDeskState();
+  // Delegation tool call marks Bill working, website tool is recorded,
+  // only agent.completed marks it done with the agent's own report.
+  applyAgentEvent(desks, { type: "tool.started", source: { agent: "bill_verdict_assistant" }, tool: { name: "bill_desk" } }, 1000);
+  assert.equal(desks.bill.state, "working");
+  applyAgentEvent(desks, { type: "agent.started", source: { agent: "bill_desk" } }, 1100);
+  applyAgentEvent(desks, { type: "tool.started", source: { agent: "bill_desk" }, tool: { name: "website_run_audit" } }, 1200);
+  assert.deepEqual(desks.bill.tools, ["website_run_audit"]);
+  assert.equal(desks.bill.state, "working");
+  applyAgentEvent(desks, { type: "tool.completed", source: { agent: "bill_desk" }, tool: { name: "website_run_audit" } }, 1300);
+  assert.equal(desks.bill.state, "working"); // tool done != desk done
+  applyAgentEvent(desks, { type: "agent.completed", source: { agent: "bill_desk" }, resultPreview: "17 lines, duplicate line 8 & 9." }, 2000);
+  assert.equal(desks.bill.state, "done");
+  assert.match(desks.bill.result, /duplicate line 8 & 9/);
+  // Policy consent waiting -> decline is honest, never done.
+  applyAgentEvent(desks, { type: "consent.waiting" }, 2100);
+  assert.equal(desks.policy.state, "consent");
+  applyAgentEvent(desks, { type: "consent.decision", decision: "decline" }, 2200);
+  assert.equal(desks.policy.state, "declined");
+  // Desks that never emitted events stay waiting and are named in outcome.
+  assert.equal(desks.claim.state, "waiting");
+  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 9000 }), /Claim Desk, Rights Desk did not run/);
+  assert.match(agentOutcome(desks, { status: "failed", error: "rate limit" }), /Agents could not finish \(rate limit\) — code verdict ready/);
+  assert.match(agentOutcome(desks, { status: "skipped" }), /skipped by you/);
+});
+
+test("orchestration prompt delegates all desks without bill text", async () => {
+  const { orchestrationPrompt } = await import("../public/agent-orchestration.js");
+  const prompt = orchestrationPrompt({ mode: "claim-mails", sample: true, claimMailCount: 5 });
+  assert.match(prompt, /\[ORCHESTRATE\]/);
+  assert.match(prompt, /claim_desk first, then policy_desk partner, then bill_desk, then rights_desk/);
+  assert.match(prompt, /website_run_audit/);
+  assert.match(prompt, /website_get_audit_state/);
+  assert.match(prompt, /website_draft_grievance only; NEVER website_send_grievance/);
+  assert.match(prompt, /under 140 characters/);
+  assert.doesNotMatch(prompt, /MISC-4471|Aarogya|CLM-2025/); // no bill/mail contents in prompt
+});

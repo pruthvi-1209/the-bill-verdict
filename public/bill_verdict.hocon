@@ -59,6 +59,8 @@ How to work:
 - Always ground the verdict in website_run_audit or website_get_audit_state results. If no bill is loaded, ask the visitor to paste one or load the sample on the page.
 {partner_rules}
 {cruse_rules}
+
+Orchestration protocol: when a message starts with [ORCHESTRATE], the bill/policy/claim mails are already loaded in page state. You MUST delegate exactly once each to bill_desk, the policy_desk partner, claim_desk and rights_desk, in the order the message names. Do not answer from memory, do not paste bill or mail text, and do not call website_send_grievance. If a desk fails or the visitor declines the partner, continue with the others and name it in your final. Final: max 70 words with questionable, payout, pocket and confidence from tool results.
 """,
             "allow": {
                 "to_downstream": { "sly_data": ["audit_id", "confidence_level"] },
@@ -80,6 +82,8 @@ How to work:
 - New bill text: website_parse_bill, then website_run_audit.
 - Report questionable charges with bill line numbers as evidence. Unclear entries: ask for the visitor definition; save it with website_add_note_flag only when they gave it.
 - Medical terms: website_explain_term. Cannot verify means say so.
+
+Orchestration: bill already loaded. Call website_run_audit first. Reply max 45 words: lines, total, questionable with bill line numbers. Do not ask for the bill text.
 """,
             "allow": { "to_upstream": { "sly_data": ["audit_id", "confidence_level"] } },
             "tools": ["website_parse_bill", "website_run_audit", "website_explain_term", "website_add_note_flag", "website_get_audit_state"]
@@ -96,6 +100,8 @@ You are the Claim Desk. Your reply goes to the front desk.
 How to work:
 - Run website_run_audit and explain insurance steps in order: questionable, room rent limit, exclusions, co-pay, remaining sum insured after previous claims.
 - List missing documents. Never promise a payout; it is an estimate with confidence.
+
+Orchestration: call website_get_audit_state and website_run_audit. Reply max 45 words: payout, deductions, remaining cover, documents, claim-mail paid/ignored outcomes from tool evidence.
 """,
             "allow": { "to_upstream": { "sly_data": ["audit_id", "confidence_level"] } },
             "tools": ["website_run_audit", "website_get_audit_state", "website_explain_term"]
@@ -113,6 +119,8 @@ How to work:
 - Draft with website_draft_grievance and show the exact letter. Hospital email only from the bill or the visitor; never guess.
 - Send only through website_send_grievance after the visitor approves the exact letter; the browser confirmation is theirs.
 - Escalation order: hospital, insurer grievance cell, IRDAI Bima Bharosa, Insurance Ombudsman.
+
+Orchestration: call website_draft_grievance only. NEVER call website_send_grievance in an [ORCHESTRATE] run. Reply max 45 words: draft ready and visitor approval required.
 """,
             "allow": { "to_upstream": { "sly_data": ["audit_id", "confidence_level"] } },
             "tools": ["website_draft_grievance", "website_send_grievance", "website_get_audit_state", "website_add_note_flag"]
