@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226aa/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226aa/);
+  assert.match(html, /styles\.css\?v=20261226ab/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226ab/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226aa"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226ab"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226aa"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226aa/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226ab"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226ab/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1247,4 +1247,63 @@ test("Policy peer success events map policy_desk_agent to Policy Desk (live defe
   assert.match(app, /appendConsentOutcome\(detail\.decision\)/); // Allow before post-consent feed
   const bridge = readFileSync(new URL("../peer-policy/public/bridge/bridge-actions.js", import.meta.url), "utf8");
   assert.match(bridge, /explain_policy_term/); assert.match(bridge, /callerOrigins: \["\*"\]/);
+});
+
+test("Policy retry success is not settled failed; exact tool forced", async () => {
+  const { initialDeskState, applyAgentEvent, settleDeskStates, CODE_DESKS } =
+    await import("../public/agent-orchestration.js");
+  const { TraceBus } = await import("../public/runtime/trace.js");
+  const { createTurnEventStream } = await import("../public/runtime/execution-stream.js");
+  // Exact runtime span sequence: run>manager agent>policy_desk tool>
+  // remote_call>policy_desk_agent>website tool, first attempt fails,
+  // retry attempt succeeds (the live sequence after the mapping fix).
+  const desks = initialDeskState();
+  for (const k of CODE_DESKS) desks[k].state = "done";
+  const trace = new TraceBus();
+  const attempt = (ok) => {
+    const mgr = trace.start("agent", { parent: attempt.run, agent: "bill_verdict_assistant", network: "bill_verdict" });
+    const tool = trace.start("tool", { parent: mgr, tool: "policy_desk" });
+    if (!ok) { trace.end(tool, { status: "error", error: "provider 429", resultPreview: "Error from tool 'policy_desk': provider 429" }); }
+    else {
+      const remote = trace.start("remote_call", { parent: tool, network: "policy_desk" });
+      const pol = trace.start("agent", { parent: remote, agent: "policy_desk_agent", network: "policy_desk" });
+      const wt = trace.start("tool", { parent: pol, tool: "website_get_policy_rules" });
+      trace.end(wt, { resultPreview: '{"ok":true}' });
+      trace.end(pol, {});
+      trace.note("agent_result", { parent: remote, agent: "policy_desk_agent", network: "policy_desk", text: "Room limit cuts payout." });
+      trace.end(remote, { responsePreview: "Room limit cuts payout." });
+      trace.end(tool, { resultPreview: '{"text":"Room limit cuts payout."}' });
+    }
+    trace.end(mgr, {});
+    trace.note("agent_result", { parent: attempt.run, agent: "bill_verdict_assistant", text: "Synthesis." });
+  };
+  const stream = createTurnEventStream(trace, async () => {
+    attempt.run = trace.start("run", { input: "x", streamToken: "t" });
+    attempt(false);
+    desks.policy.state = "waiting"; // app retry reset
+    attempt(true);
+    trace.end(attempt.run, {});
+    return { turnId: attempt.run, text: "Synthesis." };
+  }, "t");
+  const seen = [];
+  for await (const ev of stream) { seen.push(`${ev.type}:${ev.source?.agent || ""}:${ev.tool?.name || ""}`); applyAgentEvent(desks, ev); }
+  settleDeskStates(desks, "completed");
+  assert.equal(desks.policy.state, "done", seen.join(" | "));
+  assert.ok(seen.includes("agent.completed:policy_desk_agent:"));
+  assert.ok(seen.includes("tool.failed:bill_verdict_assistant:policy_desk"));
+  // Terminal release must not kill the eligible retry (app-level guard).
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /retryEligible[\s\S]{0,200}if \(retryEligible\) return;/);
+  // Proxy forces the exact tool on orchestration + peer steps.
+  const { normalizeBody } = await import("../functions/api/llm/chat/completions.js");
+  const tools = ["bill_desk", "policy_desk", "claim_desk"].map((name) => ({ type: "function", function: { name } }));
+  const orch = normalizeBody({ messages: [{ role: "user", content: "[ORCHESTRATE] delegate" }], tools });
+  assert.deepEqual(orch.tool_choice, { type: "function", function: { name: "policy_desk" } });
+  const peer = normalizeBody({ messages: [
+    { role: "system", content: "Call website_get_policy_rules ONCE, then reply" },
+    { role: "user", content: "room limit?" }],
+    tools: [{ type: "function", function: { name: "website_get_policy_rules" } }] });
+  assert.deepEqual(peer.tool_choice, { type: "function", function: { name: "website_get_policy_rules" } });
+  const after = normalizeBody({ messages: [{ role: "tool", content: "{}" }], tools });
+  assert.equal(after.tool_choice, "none");
 });

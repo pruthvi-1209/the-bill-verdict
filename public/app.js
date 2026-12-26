@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226aa";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226aa";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226ab";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226ab";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -462,6 +462,7 @@ ${App.state.claimMailsText}`);
       // read window.__billVerdictAgentLog to see exact runtime events.
       const log = window.__billVerdictAgentLog ||= [];
       log.push({ type: event.type, agent: event.source?.agent || "", tool: event.tool?.name || "",
+        preview: String(event.resultPreview || "").slice(0, 120),
         error: String(event.error || "").slice(0, 160), at: Date.now() });
       if (log.length > 80) log.splice(0, log.length - 80);
       if (terminalReleased) return; // background zombie events never mutate a released verdict
@@ -538,6 +539,14 @@ ${App.state.claimMailsText}`);
     const requestedKeys = only?.length ? only : DESKS.map((d) => d.key);
     const checkTerminal = () => {
       if (terminalReleased) return;
+      // A failed Policy Desk inside the retry window is NOT terminal: the
+      // turn's own retry (below) reruns it, and releasing here settled the
+      // verdict failed while that retry's success events were then ignored
+      // as "zombie" events — the live Policy-failed defect after the
+      // policy_desk_agent mapping fix. Wait for turn/retry/deadline instead.
+      const retryEligible = desks.policy?.state === "failed" && !App.state.quotaExhausted
+        && Date.now() - started - (App.state.consentWaitMs || 0) < 22000;
+      if (retryEligible) return;
       if (requestedKeys.every((k) => ["done", "failed", "declined", "skipped"].includes(desks[k]?.state))) {
         terminalReleased = true;
         resolveTerminal("terminal");

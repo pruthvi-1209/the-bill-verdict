@@ -46,7 +46,21 @@ export function normalizeBody(body) {
   }));
   const last = messages[messages.length - 1];
   const out = { ...body, messages, temperature: 0, max_tokens: Math.min(body.max_tokens || 320, 320) };
-  if (body.tools?.length) out.tool_choice = last?.role === "tool" ? "none" : "required";
+  if (body.tools?.length) {
+    if (last?.role === "tool") out.tool_choice = "none";
+    else {
+      // "required" lets Manager call ANY desk (bill/claim/rights code desks
+      // again) and Policy Desk stay waiting -> settled failed. On the
+      // orchestration step force the exact peer tool; on the peer step
+      // force its one rules tool. Other turns keep plain "required".
+      const names = body.tools.map((t) => t.function?.name || t.name);
+      const text = messages.map((m) => typeof m.content === "string" ? m.content : "").join("\n");
+      const forced = text.includes("[ORCHESTRATE") && names.includes("policy_desk") ? "policy_desk"
+        : text.includes("Call website_get_policy_rules ONCE") && names.includes("website_get_policy_rules") ? "website_get_policy_rules"
+        : null;
+      out.tool_choice = forced ? { type: "function", function: { name: forced } } : "required";
+    }
+  }
   return out;
 }
 export function sseHasAnswer(text) {
@@ -130,7 +144,7 @@ export async function workersAiFallback(env, body, deadline = Date.now() + 8000)
   const result = await Promise.race([
     env.AI.run(WORKERS_AI_MODEL, {
       messages,
-      ...(tools.length ? { tools, tool_choice: body.tool_choice || "auto" } : {}),
+      ...(tools.length ? { tools, tool_choice: typeof body.tool_choice === "string" ? body.tool_choice : "required" } : {}),
       max_tokens: 640,
     }),
     sleep(budget).then(() => { throw new Error("Workers AI timed out"); }),
