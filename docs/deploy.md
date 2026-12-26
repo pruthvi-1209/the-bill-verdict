@@ -28,3 +28,6 @@ Cloudflare Pages → Create project → connect the GitHub repo (or direct uploa
 
 Alternatives with the same shape: Netlify (publish `public`, functions adapted) or GitHub Pages for
 static files only (no /api/llm proxy there, so BYOK-only default). Cloudflare Pages is the zero-spend fit.
+
+
+Inference fallback: when OpenRouter free daily quota is exhausted, the Pages Function tries Gemini free Flash-Lite (`gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`) via the OpenAI-compatible endpoint using the server secret `GEMINI_API_KEY` only, then Cloudflare Workers AI if the `AI` binding is present. Do not link a billing account to the Gemini project — free tier only, so quota errors instead of charges. Privacy: Google may use free-tier prompts/outputs to improve its products; the site sends audit summaries and tool results, not the raw bill file.

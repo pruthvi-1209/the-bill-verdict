@@ -60,3 +60,6 @@ See [docs/submission.md](docs/submission.md) for the Devpost checklist (submit b
 ## Licence / attribution
 
 The Bill Verdict code in this repo: see repository licence choice by the owner. `public/runtime/` and `peer-policy/public/runtime/` are the nsdeploy-derived browser runtime from cognizant-ai-labs/agentic-web, Apache-2.0 (see `runtime/LICENSE.txt` and NOTICE).
+
+
+Inference fallback: when OpenRouter free daily quota is exhausted, the Pages Function tries Gemini free Flash-Lite (`gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`) via the OpenAI-compatible endpoint using the server secret `GEMINI_API_KEY` only, then Cloudflare Workers AI if the `AI` binding is present. Do not link a billing account to the Gemini project — free tier only, so quota errors instead of charges. Privacy: Google may use free-tier prompts/outputs to improve its products; the site sends audit summaries and tool results, not the raw bill file.

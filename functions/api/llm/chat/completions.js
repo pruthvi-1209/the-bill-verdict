@@ -84,10 +84,44 @@ export async function workersAiFallback(env, body) {
   });
 }
 
+
+// Gemini free-tier fallback (user-chosen): Flash-Lite via Google's
+// OpenAI-compatible endpoint, server secret GEMINI_API_KEY only, never in
+// client/repo. Free tier only — no billing account should be linked, so
+// quota exhaustion errors instead of charging. Privacy: Google may use
+// free-tier prompts/outputs to improve its products; this site sends audit
+// summaries and tool results, not the raw bill file.
+export const GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
+export const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+
+export async function geminiFallback(env, body) {
+  if (!env?.GEMINI_API_KEY) return null;
+  for (const model of GEMINI_MODELS) {
+    let upstream;
+    try {
+      upstream = await fetch(GEMINI_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GEMINI_API_KEY}` },
+        body: JSON.stringify({ ...body, model, max_tokens: Math.min(body.max_tokens || 700, 700) }),
+      });
+    } catch { continue; }
+    if (upstream.ok) {
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: { "Content-Type": upstream.headers.get("Content-Type") || "text/event-stream",
+          "X-BillVerdict-Provider": "gemini-free" },
+      });
+    }
+    if (![404, 429, 500, 502, 503, 504].includes(upstream.status)) return null;
+  }
+  return null;
+}
+
 export async function onRequestPost({ request, env }) {
   let body;
   try { body = await request.json(); } catch { return new Response("Bad request", { status: 400 }); }
   if (!env.OPENROUTER_API_KEY) {
+    try { const g = await geminiFallback(env, body); if (g) return g; } catch {}
     try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
     return new Response(
       "The free default model is not configured yet. Open AI model settings and add your own OpenRouter key; free models work with it.",
@@ -132,7 +166,8 @@ export async function onRequestPost({ request, env }) {
     if (isDailyQuotaError(upstream.status, text)) {
       // Shared daily quota: rotating only burns calls. Try Workers AI, else
       // return one honest quota error the UI can act on.
-      try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
+      try { const g = await geminiFallback(env, body); if (g) return g; } catch {}
+    try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
       return new Response(JSON.stringify({ error: { message: "Free AI daily quota used up (free-models-per-day). Code verdict still works; add your own key in Model settings or try tomorrow." } }), {
         status: 429, headers: { "Content-Type": "application/json", "X-BillVerdict-Quota": "daily" },
       });
@@ -143,7 +178,8 @@ export async function onRequestPost({ request, env }) {
     // our request is wrong; rotating would just repeat it.
     if (![404, 408, 409, 425, 429, 500, 502, 503, 504].includes(upstream.status)) break;
   }
-  try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
+  try { const g = await geminiFallback(env, body); if (g) return g; } catch {}
+    try { const cf = await workersAiFallback(env, body); if (cf) return cf; } catch {}
   const report = firstRealError || lastError;
   return new Response(report?.text || "Free models are busy right now. Try again, or add your own OpenRouter key.", {
     status: report?.status || 429,

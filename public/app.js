@@ -670,7 +670,7 @@ ${App.state.claimMailsText}`);
       if (/could not finish|did not run|failed/.test(App.state.agentOutcome || "") && !dismissed.retry && App.state.agentTurnEnded) {
         cards.push(App.state.quotaExhausted
           ? { id: "retry", title: "Free AI quota used up today",
-              why: "The shared free-model daily quota is exhausted, so Maya and the desks cannot run right now — retrying would not help. The code verdict below is exact. Add your own free key in Model settings, or try again tomorrow.",
+              why: "The shared free-model daily quota is exhausted, so Maya and the desks cannot run right now — retrying would not help. The code verdict below is exact. Add your own free key in Model settings, or try again tomorrow. Note: Gemini free-tier prompts may be used by Google to improve its products; we send audit summaries, not your raw bill file.",
               body: `<div class="q-actions"><button type="button" class="cta" data-q-byok>Add your own key</button>
                 <button type="button" data-q-dismiss="retry">Keep code verdict</button></div>` }
           : { id: "retry", title: "Agents didn't finish. Retry?",

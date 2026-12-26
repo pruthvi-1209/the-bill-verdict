@@ -641,3 +641,42 @@ test("daily quota stops rotation; Workers AI binding is zero-spend fallback", as
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(wrangler, /\[ai\]\nbinding = "AI"/);
 });
+
+test("OpenRouter daily quota falls back to Gemini free Flash-Lite with tools", async () => {
+  const { onRequestPost, GEMINI_MODELS, GEMINI_ENDPOINT } =
+    await import("../functions/api/llm/chat/completions.js");
+  assert.deepEqual(GEMINI_MODELS, ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]);
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url: String(url), model: JSON.parse(init.body).model,
+      tools: JSON.parse(init.body).tools?.length || 0,
+      auth: init.headers.Authorization });
+    if (String(url).includes("openrouter.ai")) {
+      return new Response('{"error":"free-models-per-day"}', { status: 429 });
+    }
+    assert.equal(String(url), GEMINI_ENDPOINT);
+    return new Response('data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"bill_desk","arguments":"{}"}}]}}]}\n\ndata: [DONE]\n\n',
+      { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  try {
+    const res = await onRequestPost({
+      request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+        method: "POST", body: JSON.stringify({ model: "openrouter/free",
+          messages: [{ role: "user", content: "audit summary only" }],
+          tools: [{ type: "function", function: { name: "bill_desk", description: "x", parameters: { type: "object", properties: {} } } }] }),
+      }),
+      env: { OPENROUTER_API_KEY: "test-or-key", GEMINI_API_KEY: "test-gemini-key" },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("X-BillVerdict-Provider"), "gemini-free");
+    assert.match(await res.text(), /bill_desk/);
+    assert.equal(seen.length, 2);
+    assert.equal(seen[1].model, "gemini-3.1-flash-lite");
+    assert.equal(seen[1].tools, 1); // tool calling preserved
+    assert.equal(seen[1].auth, "Bearer test-gemini-key");
+  } finally { globalThis.fetch = originalFetch; }
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.match(readme, /GEMINI_API_KEY/);
+  assert.match(readme, /may use free-tier prompts/);
+});
