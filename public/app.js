@@ -288,6 +288,7 @@ ${App.state.claimMailsText}`);
       App.state.activeTab = b.dataset.tab;
       document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
       document.querySelectorAll("[data-panel]").forEach((p) => p.hidden = p.dataset.panel !== b.dataset.tab);
+      requestAnimationFrame(() => b.scrollIntoView({ behavior: "smooth", block: "start" }));
     });
     document.querySelectorAll("[data-evidence]").forEach((b) => b.onclick = () => {
       document.querySelector('[data-tab="Your bill"]').click();
