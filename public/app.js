@@ -275,17 +275,17 @@ ${App.state.claimMailsText}`);
       : context.sample ? "Your bill team · Sample" : "Your bill team";
     out.innerHTML = `
     <div class="work-shell" role="status" aria-label="Your bill team working">
-      <div class="work-head"><div><p class="work-eyebrow">${App.esc(title)}</p>
-      <h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning your mails." : "Your team is on it."}</h2>
-      <p class="work-front" id="work-front">Manager is gathering the team…</p></div>
+      <div class="work-head"><div><h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning your mails." : "Your team is on it."}</h2></div>
       <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       ${App.statusStrip()}
       <div class="team-pause" id="team-pause" hidden><strong>Paused for you</strong><span>Answer below and the team continues.</span></div>
       <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
       <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>
+      ${App.teamComposer()}
       <p class="work-note">Numbers are code-decided; the team explains with evidence.</p>
     </div>`;
+    App.bindTeamComposer(out);
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
 
     // Left rail becomes the team chat: same real events, presented as a
@@ -692,8 +692,10 @@ ${App.state.claimMailsText}`);
         <p class="waiting-copy">${cleared} of ${total} cleared. Answer in the team chat and the verdict appears.</p>
         <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
         <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>
+        ${App.teamComposer()}
       </div>`;
     }
+    App.bindTeamComposer(out);
     App.renderNeedsYou();
   }
 
@@ -862,6 +864,163 @@ ${App.state.claimMailsText}`);
       });
     });
   }
+
+  static teamComposer() {
+    return `<form class="team-composer" data-tag-composer>
+      <label class="sr-only" for="team-tag-input">Message your team. Type @ to tag an agent.</label>
+      <input id="team-tag-input" data-tag-input autocomplete="off" placeholder="Message team… type @ to tag an agent">
+      <button type="submit" class="cta">Send</button>
+    </form>`;
+  }
+
+  static parseTaggedQuestion(text) {
+    const raw = String(text || "").trim();
+    const match = raw.match(/^@(Manager|Bill Desk|Policy Desk|Claim Desk|Rights Desk)\b\s*:?\s*([\s\S]*)$/i);
+    if (!match) return null;
+    const member = TEAM.find((m) => m.label.toLowerCase() === match[1].toLowerCase()) || TEAM[0];
+    return { member, question: match[2].trim() || "What did you find?" };
+  }
+
+  static localAgentAnswer(key, question = "") {
+    const member = teamMember(key);
+    const a = App.state.audit || (typeof window !== "undefined" ? window.__billVerdictAudit : null);
+    if (!a) return `${member.label} here. Upload the hospital bill first, then I can answer from its evidence.`;
+    if (key === "front") return App.managerLocalAnswer(/pay|insurance|payout|cover/i.test(question) ? "payout" : /next|do|action|grievance/i.test(question) ? "next" : "questionable");
+    const desk = App.deskWork(a, { hasPolicy: !!a.policy?.sumInsured }).find((d) => d.key === key);
+    const state = App.state.deskStates?.[key]?.state;
+    const status = App.state.agentRunning ? ` I am still ${state || "working"}; this is the code evidence so far.` : "";
+    return `${desk.result}. Evidence: ${desk.chips.join("; ")}.${status}`;
+  }
+
+  static async routeTaggedQuestion(member, question) {
+    const local = App.localAgentAnswer(member.key, question);
+    if (App.state.agentRunning || App.state.quotaExhausted) return local;
+    const engine = await App.assistantEngine(2500);
+    if (!engine?.streamTurn || engine.isBusy?.()) return local;
+    const agentName = member.key === "front" ? "bill_verdict_assistant" : DESKS.find((d) => d.key === member.key)?.agent;
+    const prompt = `The visitor tagged @${member.label}. Route this question specifically to ${agentName} (${member.label}, ${member.role}). Answer as ${member.label} in first person, only from website audit/verdict evidence and code numbers. Do not invent amounts. Question: ${question}`;
+    let text = "";
+    try {
+      const turn = engine.streamTurn(prompt);
+      const deadline = Date.now() + 20000;
+      for await (const event of turn) {
+        if (Date.now() > deadline) break;
+        if (event.type === "agent.output.delta" && event.text) text += event.text;
+        if (event.type === "agent.completed" && event.output) text = String(event.output);
+        if (/quota|rate.?limit|429/i.test(JSON.stringify(event))) return local;
+      }
+    } catch { return local; }
+    text = text.replace(/\s+/g, " ").trim();
+    return text.length >= 20 ? text.slice(0, 1200) : local;
+  }
+
+  static taggedReplyHtml(member, answer) {
+    return `<span class="tagged-reply-head"><span class="team-avatar" data-key="${member.key}" data-bot-state="talking" aria-hidden="true">${botAvatar(member.key)}</span><span><strong>${App.esc(member.label)}</strong><small>${App.esc(member.role)}</small></span></span><span>${App.esc(answer)}</span>`;
+  }
+
+  static attachTagPicker(input) {
+    if (!input || input.dataset.tagPickerBound) return;
+    input.dataset.tagPickerBound = "1";
+    input.setAttribute("aria-haspopup", "listbox");
+    input.setAttribute("aria-expanded", "false");
+    const wrap = document.createElement("span"); wrap.className = "tag-input-wrap";
+    input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+    const menu = document.createElement("div");
+    menu.className = "tag-picker"; menu.hidden = true; menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", "Tag an agent");
+    wrap.appendChild(menu);
+    let options = [], active = 0, start = -1;
+    const close = () => { menu.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+    const choose = (member) => {
+      const caret = input.selectionStart ?? input.value.length;
+      input.value = `${input.value.slice(0, start)}@${member.label} ${input.value.slice(caret)}`;
+      const next = start + member.label.length + 2;
+      input.focus(); input.setSelectionRange(next, next); close();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const render = () => {
+      const caret = input.selectionStart ?? input.value.length;
+      const before = input.value.slice(0, caret);
+      const match = before.match(/(^|\s)@([\w ]*)$/);
+      if (!match) return close();
+      start = caret - match[2].length - 1;
+      const query = match[2].trim().toLowerCase();
+      options = TEAM.filter((m) => m.label.toLowerCase().includes(query));
+      if (!options.length) return close();
+      active = Math.min(active, options.length - 1);
+      menu.innerHTML = options.map((m, i) => `<button type="button" id="tag-option-${input.id || "chat"}-${m.key}" role="option" aria-selected="${i === active}" class="${i === active ? "active" : ""}" data-tag-key="${m.key}"><span class="team-avatar" data-key="${m.key}" data-bot-state="listening" aria-hidden="true">${botAvatar(m.key)}</span><span><strong>@${m.label}</strong><small>${m.role}</small></span></button>`).join("");
+      menu.hidden = false; input.setAttribute("aria-expanded", "true");
+      input.setAttribute("aria-activedescendant", `tag-option-${input.id || "chat"}-${options[active].key}`);
+      menu.querySelectorAll("[data-tag-key]").forEach((b) => b.addEventListener("mousedown", (e) => { e.preventDefault(); choose(teamMember(b.dataset.tagKey)); }));
+    };
+    input.addEventListener("input", render);
+    input.addEventListener("click", render);
+    input.addEventListener("blur", () => setTimeout(close, 120));
+    input.addEventListener("keydown", (e) => {
+      if (menu.hidden) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault(); active = (active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length; render();
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault(); e.stopImmediatePropagation(); choose(options[active]);
+      } else if (e.key === "Escape") { e.preventDefault(); close(); }
+    }, true);
+  }
+
+  static bindTeamComposer(root = document) {
+    const form = root.querySelector?.("[data-tag-composer]");
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = "1";
+    const input = form.querySelector("[data-tag-input]");
+    App.attachTagPicker(input);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = input.value.trim(); if (!raw) return;
+      const tagged = App.parseTaggedQuestion(raw) || { member: TEAM[0], question: raw };
+      input.value = "";
+      const feed = document.querySelector("#team-chat-feed");
+      if (feed) {
+        const user = document.createElement("li");
+        user.className = "chat-msg from-user tagged-user";
+        user.innerHTML = `<div class="chat-bubble">${App.esc(raw)}</div>`;
+        const reply = document.createElement("li");
+        reply.className = `chat-msg from-${tagged.member.key} tagged-reply`;
+        reply.innerHTML = `<div class="chat-bubble">${App.taggedReplyHtml(tagged.member, "Checking the evidence…")}</div>`;
+        feed.append(user, reply); feed.scrollTop = feed.scrollHeight;
+        const answer = await App.routeTaggedQuestion(tagged.member, tagged.question);
+        reply.innerHTML = `<div class="chat-bubble">${App.taggedReplyHtml(tagged.member, answer)}</div>`;
+        feed.scrollTop = feed.scrollHeight;
+      }
+    });
+  }
+
+  static initManagerTagging() {
+    const bind = () => {
+      const input = document.querySelector("#ns-input");
+      if (!input || input.dataset.tagSendBound) return;
+      input.dataset.tagSendBound = "1";
+      input.placeholder = "Ask Manager… type @ to tag an agent";
+      App.attachTagPicker(input);
+      const sendTagged = async (e) => {
+        const tagged = App.parseTaggedQuestion(input.value);
+        if (!tagged) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        const raw = input.value.trim(); input.value = "";
+        const msgs = document.querySelector("#ns-msgs");
+        if (!msgs) return;
+        const user = document.createElement("div"); user.className = "ns-msg user"; user.textContent = raw;
+        const bot = document.createElement("div"); bot.className = "ns-msg bot tagged-reply";
+        bot.innerHTML = App.taggedReplyHtml(tagged.member, "Checking the evidence…");
+        msgs.append(user, bot); msgs.scrollTop = msgs.scrollHeight;
+        bot.innerHTML = App.taggedReplyHtml(tagged.member, await App.routeTaggedQuestion(tagged.member, tagged.question));
+        msgs.scrollTop = msgs.scrollHeight;
+      };
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") sendTagged(e); }, true);
+      document.querySelector("#ns-send")?.addEventListener("click", sendTagged, true);
+    };
+    bind();
+    new MutationObserver(bind).observe(document.querySelector("#agent-app") || document.body, { childList: true, subtree: true });
+  }
+
 
   static renderNeedsYou() {
     App.syncAssistantHead();
@@ -1461,6 +1620,7 @@ ${App.state.claimMailsText}`);
     requestAnimationFrame(() => document.body.classList.remove("booting")); // no old-layout flash
     App.initTeamIntro();
     App.initManagerChips();
+    App.initManagerTagging();
     App.initManagerState();
     App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));

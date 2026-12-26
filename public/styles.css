@@ -1238,3 +1238,28 @@ body .from-front .chat-bubble,
   background:#dbeafe!important;color:#17365d!important;
   border:1px solid #bfdbfe!important}
 #agent-app{--ns-user-bg:#dbeafe!important;--ns-user-fg:#17365d!important}
+
+/* @ tagging (2026-12-26q): keyboard-accessible agent picker + tagged replies. */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.team-composer{display:flex;gap:8px;align-items:center;margin-top:8px}
+.team-composer .tag-input-wrap{flex:1}
+.team-composer input{width:100%;padding:12px 15px;border:1px solid var(--line);border-radius:980px;background:#fff}
+.tag-input-wrap{position:relative;display:block;flex:1;min-width:0}
+.tag-input-wrap>input{width:100%}
+.tag-picker{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:30;background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.16);padding:6px}
+.tag-picker[hidden]{display:none}
+.tag-picker button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;border-radius:13px;padding:7px 9px;color:var(--ink)}
+.tag-picker button.active,.tag-picker button:hover{background:#dbeafe}
+.tag-picker .team-avatar{width:28px;height:36px;flex:0 0 auto}
+.tag-picker small,.tagged-reply-head small{display:block;color:var(--muted);font-size:12px}
+.tagged-reply-head{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+.tagged-reply-head .team-avatar{width:30px;height:38px;flex:0 0 auto}
+.chat-msg.from-user{justify-content:flex-end}
+.chat-msg.from-user .chat-bubble{background:#dbeafe!important;color:#17365d!important;border:1px solid #bfdbfe}
+
+/* Clean work header/strip (2026-12-26r): hero only, no strip container. */
+body.agent-room-on .work-eyebrow,body.agent-room-on .work-front{display:none!important}
+body.agent-room-on .work-head h2{font-size:clamp(28px,4vw,42px)!important;line-height:1.05;letter-spacing:-.035em}
+.team-strip,body.agent-room-on .team-strip,body.verdict-revealed .team-strip{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  padding:2px 0!important;border-radius:0!important}
