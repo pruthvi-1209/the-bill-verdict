@@ -90,11 +90,28 @@ export class AssistantMount {
     let active = 0;
     const original = engine.streamTurn.bind(engine);
     engine.isBusy = () => active > 0;
+    const mayaState = (state) => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("billverdict:maya-state", { detail: { state } }));
+      }
+    };
     engine.streamTurn = (text, options) => {
       const stream = original(text, options);
       active++;
+      mayaState("working"); // Maya is answering/coordinating now
       const wrapped = (async function* () {
-        try { yield* stream; } finally { active--; }
+        try {
+          for await (const event of stream) {
+            // Talking only while Maya's own words are streaming/reporting.
+            if (event.type === "agent.output.delta" || event.type === "agent.completed") mayaState("talking");
+            else if (event.type === "turn.completed") mayaState("done");
+            else if (event.type === "turn.failed" || event.type === "agent.failed") mayaState("failed");
+            yield event;
+          }
+        } finally {
+          active--;
+          if (active === 0) setTimeout(() => { if (active === 0) mayaState("listening"); }, 2600);
+        }
       })();
       wrapped.steer = stream.steer;
       return wrapped;

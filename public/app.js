@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar } from "./agent-orchestration.js";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -242,7 +242,7 @@ ${App.state.claimMailsText}`);
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       <div class="work-desks">
         ${DESKS.map((d) => `<article class="work-desk" data-desk="${d.key}" data-state="waiting">
-          <span class="work-avatar" data-key="${d.key}" role="img" aria-label="${d.person}, ${d.desk} bot avatar">${botAvatar(d.key)}</span>
+          <span class="work-avatar" data-key="${d.key}" data-bot-state="listening" role="img" aria-label="${d.person}, ${d.desk} bot avatar">${botAvatar(d.key)}</span>
           <div class="work-desk-main">
             <div class="work-desk-top"><strong>${d.name}</strong><span class="work-status">Waiting</span></div>
             <p class="work-action">${App.esc(d.waiting)}</p>
@@ -300,8 +300,8 @@ ${App.state.claimMailsText}`);
         li.className = "chat-msg chat-typing";
         li.dataset.key = d.key;
         li.setAttribute("aria-label", state === "consent" ? `${d.name} waiting for your OK` : `${d.name} is working`);
-        li.innerHTML = `<span class="team-avatar" data-key="${d.key}" aria-hidden="true">${botAvatar(d.key)}</span>
-          <div class="chat-bubble typing-bubble"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>${state === "consent" ? `<span class="typing-note">waiting for your OK</span>` : ""}</div>`;
+        li.innerHTML = `<span class="team-avatar" data-key="${d.key}" data-bot-state="${state === "consent" ? "consent" : "talking"}" aria-hidden="true">${botAvatar(d.key)}</span>
+          <div class="chat-bubble typing-bubble">${state === "consent" ? "" : `<span class="bot-wave" aria-hidden="true"><i></i><i></i><i></i></span>`}<span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>${state === "consent" ? `<span class="typing-note">waiting for your OK</span>` : ""}</div>`;
         roomFeed.appendChild(li);
       }
       scrollChat();
@@ -310,7 +310,7 @@ ${App.state.claimMailsText}`);
       for (const d of DESKS) {
         const state = desks[d.key].state;
         const member = document.querySelector(`[data-member="${d.key}"]`);
-        if (member) member.dataset.state = state;
+        if (member) { member.dataset.state = state; const av = member.querySelector(".team-avatar"); if (av) av.dataset.botState = botStateFor(state); }
         const check = document.querySelector(`[data-check="${d.key}"]`);
         if (check) {
           check.dataset.state = state;
@@ -319,7 +319,11 @@ ${App.state.claimMailsText}`);
         }
       }
       const front = document.querySelector('[data-member="front"]');
-      if (front) front.dataset.state = App.state.agentTurnEnded ? "done" : "working";
+      if (front) {
+        front.dataset.state = App.state.agentTurnEnded ? "done" : "working";
+        const av = front.querySelector(".team-avatar");
+        if (av) av.dataset.botState = App.state.agentTurnEnded ? "done" : "working";
+      }
       syncTyping();
     };
     const addFeed = (item, extra = {}) => {
@@ -344,12 +348,23 @@ ${App.state.claimMailsText}`);
       const li = document.createElement("li");
       li.className = `chat-msg from-${key === "front" ? "front" : "desk"} kind-${item.kind || "step"}${grouped ? " grouped" : ""}`;
       li.dataset.key = key;
-      li.innerHTML = `<span class="team-avatar" data-key="${key}" aria-hidden="true">${botAvatar(key)}</span>
+      const talkState = item.kind === "fail" ? "failed" : item.kind === "pause" ? "consent" : "talking";
+      li.innerHTML = `<span class="team-avatar" data-key="${key}" data-bot-state="${talkState}" aria-hidden="true">${botAvatar(key)}</span>
         <div class="chat-main">
           <p class="chat-meta"><strong>${App.esc(item.who)}</strong><span class="chat-role">${App.esc(member.role)}</span><time>${secs}s</time>${item.kind === "assign" && item.to ? `<span class="chat-to">Maya → ${App.esc(memberOf(item.to).person)}</span>` : ""}</p>
           <div class="chat-bubble"><p>${App.esc(item.text)}</p>${substeps}${chips ? `<div class="chat-chips">${chips}</div>` : ""}${details}</div>
         </div>`;
       roomFeed.appendChild(li);
+      // Talking while the message is fresh, then settle to the bot's real
+      // state (done/working/listening/failed) — history never keeps talking.
+      setTimeout(() => {
+        if (run !== App.state.workRun || !li.isConnected) return;
+        const av = li.querySelector(".team-avatar");
+        if (!av) return;
+        av.dataset.botState = key === "front"
+          ? (item.kind === "fail" ? "failed" : App.state.agentTurnEnded ? "done" : "working")
+          : botStateFor(desks[key]?.state || "waiting");
+      }, 2400);
       syncTyping();
       scrollChat();
     };
@@ -358,6 +373,8 @@ ${App.state.claimMailsText}`);
       const card = out.querySelector(`[data-desk="${key}"]`);
       if (!d || !card) return;
       card.dataset.state = d.state;
+      const wav = card.querySelector(".work-avatar");
+      if (wav) wav.dataset.botState = botStateFor(d.state);
       const labels = { waiting: "Waiting", working: "Working", consent: "Consent?", done: "Done ✓", failed: "Failed", declined: "Declined", skipped: "Skipped" };
       card.querySelector(".work-status").textContent = labels[d.state] || d.state;
       const action = card.querySelector(".work-action");
@@ -608,6 +625,38 @@ ${App.state.claimMailsText}`);
     }
   }
 
+  // Chat with Maya header bot: listening idle, working while she answers,
+  // talking as her reply streams, done check after, failed on error.
+  // Driven by real stream events dispatched from site.js trackTurns.
+  static initMayaState() {
+    const set = (state) => {
+      const avatar = document.querySelector("#maya-head-avatar");
+      if (avatar) {
+        avatar.dataset.botState = state;
+        avatar.setAttribute("aria-label", `Maya, Manager — ${state}`);
+      }
+      const subtitle = document.querySelector("#assistant-subtitle");
+      if (subtitle && !subtitle.hidden) {
+        subtitle.textContent = {
+          listening: "Manager · Listening — ask me anything",
+          working: "Manager · Working on it…",
+          talking: "Manager · Talking…",
+          done: "Manager · Done — I have the full verdict",
+          failed: "Manager · Hit a limit — verdict still stands",
+        }[state] || "Manager · I have the full verdict";
+      }
+    };
+    window.addEventListener("billverdict:maya-state", (e) => set(e.detail?.state || "listening"));
+    // Visitor typing/focusing = Maya listening attentively (not while busy).
+    document.addEventListener("focusin", (e) => {
+      if (e.target?.id === "ns-input" && !e.target.disabled) set("listening");
+    });
+    document.addEventListener("input", (e) => {
+      if (e.target?.id === "ns-input" && !e.target.disabled) set("listening");
+    });
+    set("listening");
+  }
+
   static initMayaChips() {
     document.querySelectorAll("[data-maya-q]").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -692,7 +741,7 @@ ${App.state.claimMailsText}`);
       ? `${gate.cleared} of ${gate.total} cleared · ${gate.left} required left`
       : `1 of ${cards.length} needs you`;
     host.innerHTML = `<p class="q-progress">${progress}</p>
-      <article class="q-card">${first.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${first.asker}" aria-hidden="true">${botAvatar(first.asker)}</span><span>${teamMember(first.asker).name} asks</span></p>` : ""}<h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
+      <article class="q-card">${first.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${first.asker}" data-bot-state="${first.id === "consent" ? "consent" : "listening"}" aria-hidden="true">${botAvatar(first.asker)}</span><span>${teamMember(first.asker).name} asks</span></p>` : ""}<h3>${first.title}</h3><p class="q-why">${first.why}</p>${first.body}</article>
       ${rest.length ? `<p class="q-next">Next: ${rest.map((c) => c.title).join(" · ")}</p>` : ""}${receipt}`;
     host.querySelectorAll("[data-consent-proxy]").forEach((b) => b.onclick = () => {
       const want = b.dataset.consentProxy;
@@ -1034,7 +1083,12 @@ ${App.state.claimMailsText}`);
   // Team header/checklist back to waiting; chat feed cleared by caller.
   static resetTeamRoom() {
     if (typeof document === "undefined") return;
-    document.querySelectorAll("[data-member]").forEach((el) => { el.dataset.state = "waiting"; });
+    document.querySelectorAll("[data-member]").forEach((el) => {
+      el.dataset.state = "waiting";
+      const av = el.querySelector(".team-avatar"); if (av) av.dataset.botState = "listening";
+    });
+    const maya = document.querySelector("#maya-head-avatar");
+    if (maya) maya.dataset.botState = "listening";
     document.querySelectorAll("[data-check]").forEach((el) => {
       el.dataset.state = "waiting";
       el.textContent = `${teamMember(el.dataset.check).person} …`;
@@ -1091,12 +1145,22 @@ ${App.state.claimMailsText}`);
     const speak = (key, topic = "intro") => {
       current = key;
       const member = TEAM.find((m) => m.key === key) || TEAM[0];
-      members.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.intro === key)));
+      members.forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.intro === key));
+        const av = b.querySelector(".team-avatar");
+        if (av) av.dataset.botState = "listening"; // selected = attentive listening
+      });
       const stage = document.querySelector("#team-stage");
       if (stage) stage.dataset.selected = key;
       chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.introQ === topic)));
       const avatar = document.querySelector("#intro-avatar");
-      if (avatar) { avatar.dataset.key = key; avatar.innerHTML = botAvatar(key); avatar.setAttribute("aria-label", `${member.person}, ${member.desk} bot avatar`); }
+      if (avatar) {
+        avatar.dataset.key = key; avatar.innerHTML = botAvatar(key);
+        avatar.setAttribute("aria-label", `${member.person}, ${member.desk} bot avatar`);
+        avatar.dataset.botState = "talking"; // bubble text just appeared
+        clearTimeout(App._introTalkTimer);
+        App._introTalkTimer = setTimeout(() => { avatar.dataset.botState = "listening"; }, 2600);
+      }
       const speaker = document.querySelector("#intro-speaker");
       if (speaker) speaker.textContent = member.name;
       const role = document.querySelector("#intro-speaker-role");
@@ -1126,6 +1190,7 @@ ${App.state.claimMailsText}`);
     App.hydrateBotAvatars();
     App.initTeamIntro();
     App.initMayaChips();
+    App.initMayaState();
     App.renderNeedsYou();
     document.querySelectorAll("[data-view-btn]").forEach((b) => b.onclick = () => App.setView(b.dataset.viewBtn));
     const roadmap = document.querySelector("#roadmap-dialog");

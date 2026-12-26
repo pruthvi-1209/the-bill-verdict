@@ -683,3 +683,40 @@ test("OpenRouter daily quota falls back to Gemini free Flash-Lite with tools", a
   assert.match(readme, /GEMINI_API_KEY/);
   assert.match(readme, /may use free-tier prompts/);
 });
+
+test("bot state animations: listening/working/talking/done/failed/declined from real states", async () => {
+  const { botStateFor, botAvatar } = await import("../public/agent-orchestration.js");
+  assert.equal(botStateFor("waiting"), "listening");
+  assert.equal(botStateFor("consent"), "consent");
+  assert.equal(botStateFor("working"), "working");
+  assert.equal(botStateFor("done"), "done");
+  assert.equal(botStateFor("failed"), "failed");
+  assert.equal(botStateFor("declined"), "declined");
+  assert.equal(botStateFor("skipped"), "declined");
+  const avatar = botAvatar("bill");
+  for (const layer of ["bot-face", "bot-orbit", "bot-wave", "bot-badge"]) assert.ok(avatar.includes(layer), layer);
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  for (const kf of ["bot-listen", "bot-work", "bot-talk", "bot-done-pop", "bot-shake", "bot-ring-pulse", "bot-orbit-spin", "bot-wave-bar", "bot-platform-pulse"]) {
+    assert.ok(css.includes(`@keyframes ${kf}`), kf);
+  }
+  assert.match(css, /\[data-bot-state=working\] \.bot-orbit\{[^}]*bot-orbit-spin/);
+  assert.match(css, /\[data-bot-state=talking\] \.bot-wave\{opacity:1/);
+  assert.match(css, /\[data-bot-state=done\] \.bot-badge::before\{content:"✓"\}/);
+  assert.match(css, /\[data-bot-state=failed\] \.bot-face\{animation:bot-shake/);
+  assert.match(css, /\[data-bot-state=declined\] \.bot-face\{[^}]*grayscale/);
+  assert.match(css, /intro-member\[aria-pressed=true\] \.node-platform\{[^}]*bot-platform-ring/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\s*\[data-bot-state\] \.bot-face/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /av\.dataset\.botState = botStateFor\(state\)/); // member strip
+  assert.match(app, /wav\.dataset\.botState = botStateFor\(d\.state\)/); // desk cards
+  assert.match(app, /talkState = item\.kind === "fail" \? "failed"/); // chat bubbles
+  assert.match(app, /state === "consent" \? "consent" : "talking"/); // typing
+  assert.match(app, /initMayaState\(\)/);
+  assert.match(app, /billverdict:maya-state/);
+  const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
+  assert.match(site, /mayaState\("working"\)/);
+  assert.match(site, /agent\.output\.delta.*mayaState\("talking"\)/);
+  assert.match(site, /turn\.completed.*mayaState\("done"\)/);
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.equal((html.match(/data-bot-state="listening"/g) || []).length, 12);
+});

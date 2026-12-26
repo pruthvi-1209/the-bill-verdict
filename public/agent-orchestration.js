@@ -37,10 +37,26 @@ export const AVATAR_ASSETS = {
   rights: "assets/avatars/rhea.svg",
 };
 
+// Muse-icon-like bot states, driven only by real desk/agent states:
+// waiting/consent = listening, working = working, a message appearing =
+// talking, done/failed/declined keep their honest terminal look.
+export function botStateFor(state) {
+  return {
+    waiting: "listening", consent: "consent", working: "working",
+    talking: "talking", done: "done", failed: "failed",
+    declined: "declined", skipped: "declined", listening: "listening",
+  }[state] || "listening";
+}
+
 export function botAvatar(key, { label = false } = {}) {
   const m = teamMember(key);
   const alt = label ? `${m.person}, ${m.desk} bot avatar` : "";
-  return `<img class="bot-avatar" data-bot="${m.key}" src="${AVATAR_ASSETS[m.key]}" alt="${alt}" loading="lazy" decoding="async">`;
+  // Decorative state layers (ring/orbit, speech wave, status badge) are
+  // shown/hidden purely by the container's data-bot-state in CSS.
+  return `<span class="bot-face"><img class="bot-avatar" data-bot="${m.key}" src="${AVATAR_ASSETS[m.key]}" alt="${alt}" loading="lazy" decoding="async">`
+    + `<span class="bot-orbit" aria-hidden="true"></span>`
+    + `<span class="bot-wave" aria-hidden="true"><i></i><i></i><i></i></span>`
+    + `<span class="bot-badge" aria-hidden="true"></span></span>`;
 }
 
 // Landing team intro. Static role copy, clearly labelled as an introduction:
