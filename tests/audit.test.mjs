@@ -392,6 +392,43 @@ test("proxy rotates free models on 429 and never allows paid models", async () =
   }
 });
 
+test("proxy: retired-model 404 rotates on, never masks a real error", async () => {
+  const { onRequestPost, modelCandidates, FREE_FALLBACKS } =
+    await import("../functions/api/llm/chat/completions.js");
+  // Dead Dec-2026 IDs are gone; free router is first and last retry.
+  for (const dead of ["llama-3.3", "qwen3-coder", "deepseek-r1", "gemini-2.0-flash-exp"]) {
+    assert.ok(!FREE_FALLBACKS.join(" ").includes(dead), dead);
+  }
+  const candidates = modelCandidates("openrouter/free");
+  assert.equal(candidates[0], "openrouter/free");
+  assert.equal(candidates[candidates.length - 1], "openrouter/free");
+  const originalFetch = globalThis.fetch;
+  const post = () => onRequestPost({
+    request: new Request("https://the-bill-verdict.pages.dev/api/llm/chat/completions", {
+      method: "POST", body: JSON.stringify({ model: "openrouter/free", messages: [] }),
+    }),
+    env: { OPENROUTER_API_KEY: "test-key-not-real" },
+  });
+  try {
+    // 404 (retired) then success on the next candidate.
+    let n = 0;
+    globalThis.fetch = async () => (++n === 1
+      ? new Response('{"error":"model not found"}', { status: 404 })
+      : new Response('{"ok":true}', { status: 200, headers: { "Content-Type": "application/json" } }));
+    assert.equal((await post()).status, 200);
+    // 429 first, then only 404s: report the 429, not a trailing 404.
+    n = 0;
+    globalThis.fetch = async () => (++n === 1
+      ? new Response('{"error":"rate limited"}', { status: 429 })
+      : new Response('{"error":"model not found"}', { status: 404 }));
+    const res = await post();
+    assert.equal(res.status, 429);
+    assert.match(await res.text(), /rate limited/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("team chat language comes from real events, tool names behind details", async () => {
   const { initialDeskState, applyAgentEvent, humanToolStep, teamClosing, TEAM } =
     await import("../public/agent-orchestration.js");
@@ -487,6 +524,20 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.intro-member\[aria-pressed=true\]/);
   assert.match(css, /\.intro-bubble\{/);
+  // Dark network stage: Maya centre, desks at nodes, glowing links.
+  assert.match(html, /id="team-stage" data-selected="front"/);
+  for (const node of ["node-front", "node-bill", "node-policy", "node-claim", "node-rights"]) {
+    assert.ok(html.includes(node), node);
+  }
+  for (const link of ["link-bill", "link-policy", "link-claim", "link-rights", "stage-pulse", "node-platform"]) {
+    assert.ok(html.includes(link), link);
+  }
+  assert.ok(!html.includes("Farah"), "no stale Farah");
+  assert.match(css, /\.team-stage\{position:relative/);
+  assert.match(css, /\.node-front\{left:50%;top:50%/);
+  assert.match(css, /data-selected=bill\] \.link-bill/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.stage-pulse\{display:none\}/);
+  assert.match(app, /stage\.dataset\.selected = key/);
 });
 
 test("agents have role-matching names and bot avatars everywhere", async () => {

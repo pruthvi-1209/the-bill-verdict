@@ -87,12 +87,22 @@
     <div class="empty-state" id="empty-state">
       <article class="team-intro" aria-label="Meet your bill team">
         <div class="card-top"><span>Meet your bill team</span><span class="sample-pill">Tap a member</span></div>
-        <div class="intro-members" role="group" aria-label="Team members">
-          <button type="button" class="intro-member" data-intro="front" aria-pressed="true"><span class="team-avatar" data-key="front" aria-hidden="true">M</span><span class="intro-name">Maya</span><span class="intro-role">Manager (Front Desk)</span></button>
-          <button type="button" class="intro-member" data-intro="bill" aria-pressed="false"><span class="team-avatar" data-key="bill" aria-hidden="true">B</span><span class="intro-name">Bina</span><span class="intro-role">Bill Desk</span></button>
-          <button type="button" class="intro-member" data-intro="policy" aria-pressed="false"><span class="team-avatar" data-key="policy" aria-hidden="true">P</span><span class="intro-name">Pia</span><span class="intro-role">Policy Desk</span></button>
-          <button type="button" class="intro-member" data-intro="claim" aria-pressed="false"><span class="team-avatar" data-key="claim" aria-hidden="true">C</span><span class="intro-name">Clara</span><span class="intro-role">Claim Desk</span></button>
-          <button type="button" class="intro-member" data-intro="rights" aria-pressed="false"><span class="team-avatar" data-key="rights" aria-hidden="true">R</span><span class="intro-name">Rhea</span><span class="intro-role">Rights Desk</span></button>
+        <div class="team-stage" id="team-stage" data-selected="front" role="group" aria-label="Team members">
+          <svg class="stage-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path class="stage-link link-bill" d="M50 50 L16 22"/>
+            <path class="stage-link link-policy" d="M50 50 L84 22"/>
+            <path class="stage-link link-claim" d="M50 50 L16 78"/>
+            <path class="stage-link link-rights" d="M50 50 L84 78"/>
+            <circle class="stage-pulse pulse-bill" r="1.1"><animateMotion dur="3.2s" repeatCount="indefinite" path="M50 50 L16 22"/></circle>
+            <circle class="stage-pulse pulse-policy" r="1.1"><animateMotion dur="3.8s" begin="-1s" repeatCount="indefinite" path="M50 50 L84 22"/></circle>
+            <circle class="stage-pulse pulse-claim" r="1.1"><animateMotion dur="3.5s" begin="-2s" repeatCount="indefinite" path="M50 50 L16 78"/></circle>
+            <circle class="stage-pulse pulse-rights" r="1.1"><animateMotion dur="4.1s" begin="-0.5s" repeatCount="indefinite" path="M50 50 L84 78"/></circle>
+          </svg>
+          <button type="button" class="intro-member node-front" data-intro="front" aria-pressed="true" aria-label="Maya, Manager"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="front" aria-hidden="true">M</span><span class="intro-name">Maya</span><span class="intro-role">Manager</span></button>
+          <button type="button" class="intro-member node-bill" data-intro="bill" aria-pressed="false" aria-label="Bina, Bill Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="bill" aria-hidden="true">B</span><span class="intro-name">Bina</span><span class="intro-role">Bill Desk</span></button>
+          <button type="button" class="intro-member node-policy" data-intro="policy" aria-pressed="false" aria-label="Pia, Policy Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="policy" aria-hidden="true">P</span><span class="intro-name">Pia</span><span class="intro-role">Policy Desk</span></button>
+          <button type="button" class="intro-member node-claim" data-intro="claim" aria-pressed="false" aria-label="Clara, Claim Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="claim" aria-hidden="true">C</span><span class="intro-name">Clara</span><span class="intro-role">Claim Desk</span></button>
+          <button type="button" class="intro-member node-rights" data-intro="rights" aria-pressed="false" aria-label="Rhea, Rights Desk"><span class="node-platform" aria-hidden="true"></span><span class="team-avatar" data-key="rights" aria-hidden="true">R</span><span class="intro-name">Rhea</span><span class="intro-role">Rights Desk</span></button>
         </div>
         <div class="intro-chat" aria-live="polite">
           <span class="team-avatar intro-speaker-avatar" data-key="front" id="intro-avatar" role="img" aria-label="Maya, Manager (Front Desk) bot avatar">M</span>

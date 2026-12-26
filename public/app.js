@@ -1022,6 +1022,8 @@ ${App.state.claimMailsText}`);
       current = key;
       const member = TEAM.find((m) => m.key === key) || TEAM[0];
       members.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.intro === key)));
+      const stage = document.querySelector("#team-stage");
+      if (stage) stage.dataset.selected = key;
       chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.introQ === topic)));
       const avatar = document.querySelector("#intro-avatar");
       if (avatar) { avatar.dataset.key = key; avatar.innerHTML = botAvatarSvg(key); avatar.setAttribute("aria-label", `${member.person}, ${member.desk} bot avatar`); }
