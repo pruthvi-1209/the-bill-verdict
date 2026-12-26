@@ -12,6 +12,7 @@ export class App {
     workRun: 0, animateVerdict: false, sourceLabel: "", agentOutcome: "", deskStates: null, suppressRender: false, agentRunning: false,
     consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
     gateActive: false, gateTotal: 0, gateSeen: {}, fallbackChosen: false, agentTurnEnded: false,
+    verdictReady: false, verdictShown: false,
     policyDeclined: false, billFingerprint: "", runStartedAt: 0, quotaExhausted: false, agentRunInFlight: null,
   };
 
@@ -262,6 +263,8 @@ ${App.state.claimMailsText}`);
     App.state.consentWaitMs = 0; App.state.consentWaitingSince = 0; App.state.agentBudgetResetAt = 0;
     App.state.agentTurnEnded = false;
     App.state.fallbackChosen = false;
+    App.state.verdictReady = false;
+    document.body.classList.remove("team-paused"); // retry/work never inherits pause dim
     if (App.state.policyDeclined) {
       desks.policy.state = "declined";
       desks.policy.action = "Declined earlier for this bill — local policy maths used.";
@@ -687,7 +690,7 @@ ${App.state.claimMailsText}`);
       out.innerHTML = `<div class="work-shell waiting-shell" role="status">
         <h2>Your team is on it.</h2>
         ${App.statusStrip()}
-        <p class="waiting-copy">${cleared} of ${total} cleared. Answer in the team chat and the verdict appears.</p>
+        <p class="waiting-copy">${cleared} of ${total} cleared. Answer in the team chat; then tap Show verdict when you are ready.</p>
         <section class="inline-question" id="inline-question" aria-label="Question from your team"></section>
         <ol id="team-chat-feed" class="agent-room-feed team-chat-feed" aria-live="polite" aria-label="Team chat"></ol>
         ${App.teamComposer()}
@@ -697,24 +700,78 @@ ${App.state.claimMailsText}`);
     App.renderNeedsYou();
   }
 
-  // Reveal verdict + Ask only when required queue is empty.
+  // Full verification done + required queue empty does NOT auto-show the
+  // verdict: stay in team chat, Manager offers Show verdict, visitor can
+  // @ tag / interact with agents first. Only the click reveals.
   static maybeReveal() {
-    // Never reveal while agents are still running, unless the visitor
-    // explicitly chose the fallback (Skip / Keep code verdict).
     if (App.state.agentRunning && !App.state.fallbackChosen) { App.renderNeedsYou(); return false; }
     const { ids: required } = App.syncGate();
     if (required.length) {
+      App.state.verdictReady = false;
       App.state.gateActive = true;
       document.body.classList.add("questions-gate");
       App.renderWaiting();
       return false;
     }
+    if (App.state.verdictShown) {
+      App.state.gateActive = false;
+      App.state.gateTotal = 0;
+      App.state.gateSeen = {};
+      document.body.classList.remove("questions-gate", "team-paused");
+      App.render();
+      return true;
+    }
+    App.state.verdictReady = true;
+    App.state.gateActive = true; // chat phase until visitor taps Show verdict
+    document.body.classList.remove("team-paused");
+    App.renderVerdictReady();
+    return false;
+  }
+
+  static renderVerdictReady() {
+    App.setVerdictRevealed(false);
+    const out = document.querySelector("#result");
+    if (!out) return;
+    if (!out.querySelector(".work-shell")) App.renderWaiting();
+    const feed = document.querySelector("#team-chat-feed");
+    if (feed && !feed.querySelector(".verdict-ready-msg")) {
+      const li = document.createElement("li");
+      li.className = "chat-msg from-front verdict-ready-msg";
+      li.dataset.key = "front";
+      li.innerHTML = `<span class="team-avatar" data-key="front" data-bot-state="done" aria-hidden="true">${botAvatar("front")}</span>
+        <div class="chat-main">
+          <p class="chat-meta"><strong>Manager</strong></p>
+          <div class="chat-bubble"><p>All checks are done and your questions are clear. Ask any of us with @ first if you like — tap Show verdict below when you are ready.</p></div>
+        </div>`;
+      feed.appendChild(li);
+    }
+    // Sticky verdict bar above the chat input: stays while chatting/@ tagging.
+    const composer = out.querySelector(".team-composer");
+    if (composer && !out.querySelector(".verdict-ready-bar")) {
+      const bar = document.createElement("div");
+      bar.className = "verdict-ready-bar";
+      bar.innerHTML = `<span class="verdict-ready-label">✓ Verdict ready</span><button type="button" class="cta show-verdict-btn" data-show-verdict>Show verdict</button>`;
+      composer.parentNode.insertBefore(bar, composer);
+    }
+    const btn = document.querySelector("[data-show-verdict]");
+    if (btn && !btn.dataset.bound) {
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => App.showVerdict());
+    }
+    if (feed) feed.scrollTop = feed.scrollHeight;
+    App.bindTeamComposer(out);
+    App.renderNeedsYou();
+  }
+
+  static showVerdict() {
+    App.state.verdictShown = true;
+    App.state.verdictReady = false;
     App.state.gateActive = false;
     App.state.gateTotal = 0;
     App.state.gateSeen = {};
-    document.body.classList.remove("questions-gate");
+    document.body.classList.remove("questions-gate", "team-paused");
     App.render();
-    return true;
+    document.querySelector(".verdict-shell")?.scrollIntoView({ block: "start" });
   }
 
   // Right rail question queue: cards only when a real decision/input is
@@ -722,9 +779,9 @@ ${App.state.claimMailsText}`);
   // Right rail: question queue before the verdict, Chat with Manager after.
   // Manager is the manager with the full verdict; Manager routes desks internally.
   static syncAssistantHead() {
-    const revealed = !!App.state.audit && !App.state.gateActive;
+    const revealed = !!App.state.audit && App.state.verdictShown;
     // Landing: no Ask/Manager panel open. Gate: Needs-you only. Verdict: Manager.
-    const mode = revealed ? "verdict" : (App.state.gateActive || App.state.agentRunning ? "gate" : "landing");
+    const mode = revealed ? "verdict" : (App.state.gateActive || App.state.agentRunning || App.state.verdictReady ? "gate" : "landing");
     if (App.state.assistantMode !== mode) {
       App.state.assistantMode = mode;
       document.body.classList.toggle("assistant-hidden", mode === "landing");
@@ -1098,7 +1155,7 @@ ${App.state.claimMailsText}`);
     // questions pause the team visibly where the conversation is.
     const inline = document.querySelector("#inline-question");
     const requiredCard = cards.find((c) => c.id === "consent" || c.id.startsWith("unclear-") || (c.id === "retry" && !App.state.quotaExhausted));
-    const paused = !!requiredCard && (App.state.consentWaiting || App.state.agentTurnEnded);
+    const paused = !!requiredCard && (App.state.consentWaiting || (App.state.agentTurnEnded && !App.state.agentRunning));
     document.body.classList.toggle("team-paused", paused);
     if (inline) {
       inline.innerHTML = requiredCard ? `<article class="q-card inline-q-card">${requiredCard.asker ? `<p class="q-asker"><span class="team-avatar" data-key="${requiredCard.asker}" data-bot-state="consent" aria-hidden="true">${botAvatar(requiredCard.asker)}</span><span>${teamMember(requiredCard.asker).name} asks</span></p>` : ""}<h3>${requiredCard.title}</h3><p class="q-why">${requiredCard.why}</p>${requiredCard.body}</article>` : "";
@@ -1210,6 +1267,7 @@ ${App.state.claimMailsText}`);
       const failed = DESKS.map((d) => d.key).filter((k) => ["failed", "waiting"].includes(App.state.deskStates?.[k]?.state));
       if (!failed.length) return;
       App.state.dismissedQuestions.retry = true;
+      document.body.classList.remove("team-paused");
       retry.disabled = true;
       // Only the failed desks rerun (e.g. Policy Desk); done desks keep
       // their reports. If the prior turn is still settling, runRealAgents
@@ -1221,6 +1279,11 @@ ${App.state.claimMailsText}`);
 
   static render(mailto) {
     if (App.state.agentRunning && !App.state.fallbackChosen) return;
+    if (!App.state.verdictShown && App.state.audit && (App.state.verdictReady || App.state.agentTurnEnded || App.state.fallbackChosen)) {
+      if (!App.requiredQuestions().length) { App.state.verdictReady = true; App.renderVerdictReady(); }
+      else App.renderWaiting();
+      return;
+    }
     if (App.state.gateActive && App.requiredQuestions().length) { App.renderWaiting(); return; }
     if (App.state.gateActive) { App.state.gateActive = false; App.state.gateSeen = {}; document.body.classList.remove("questions-gate"); }
     const a = App.state.audit;
@@ -1491,7 +1554,7 @@ ${App.state.claimMailsText}`);
     const s = App.state;
     s.definitions = {}; s.notes = {}; s.flags = {}; s.dismissedQuestions = {};
     s.consentWaiting = false; s.consentReceipt = ""; s.policyDeclined = false;
-    s.gateSeen = {}; s.gateTotal = 0; s.fallbackChosen = false;
+    s.gateSeen = {}; s.gateTotal = 0; s.fallbackChosen = false; s.verdictReady = false; s.verdictShown = false;
     s.agentOutcome = ""; s.deskStates = null; s.hospitalEmailOverride = "";
     s.grievance = ""; s.sentLog = []; s.consentLog = []; s.activeTab = "Findings";
   }
@@ -1743,7 +1806,7 @@ ${App.state.claimMailsText}`);
       document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
       document.querySelector("#previous-claims").value = policy.previousClaimsTotal || 0;
       App.state.activeTab = "Findings";
-      if (await runFromPage({ sample: true, fresh: true })) setBillStatus("Sample verdict ready.");
+      if (await runFromPage({ sample: true, fresh: true })) setBillStatus("Team done — tap Show verdict in the chat.");
     };
 
     document.querySelector("#bill-file").onchange = async (e) => {
@@ -1762,7 +1825,7 @@ ${App.state.claimMailsText}`);
           document.querySelector("#policy-json").value = JSON.stringify(policy, null, 2);
           if (policy.previousClaimsTotal) document.querySelector("#previous-claims").value = policy.previousClaimsTotal;
         }
-        if (await runFromPage({ fresh: true })) setBillStatus("Verdict ready.");
+        if (await runFromPage({ fresh: true })) setBillStatus("Team done — tap Show verdict in the chat.");
         else setBillStatus("Tap Update verdict.");
       } catch (error) {
         billBox.value = "";
@@ -1803,7 +1866,7 @@ ${App.state.claimMailsText}`);
       }
     };
 
-    document.querySelector("#run-btn").onclick = async () => { if (await runFromPage()) setBillStatus("Verdict ready."); };
+    document.querySelector("#run-btn").onclick = async () => { if (await runFromPage()) setBillStatus("Team done — tap Show verdict in the chat."); };
   }
 }
 

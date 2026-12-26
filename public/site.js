@@ -4,7 +4,7 @@
 // Use the URL index.html loads it from; on a site with several modules, the module that
 // keeps the page object. Delete the import if reviewDetails() does not need it, as in
 // live URL mode.
-import { App } from "./app.js?v=20261226u";
+import { App } from "./app.js?v=20261226v";
 
 /**
  * Boots the browser runtime in the page's assistant section.

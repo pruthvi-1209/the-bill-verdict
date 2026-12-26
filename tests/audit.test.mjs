@@ -934,8 +934,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226u/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226u/);
+  assert.match(html, /styles\.css\?v=20261226v/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261226v/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -982,7 +982,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226u"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261226v"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1032,8 +1032,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226u"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226u/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261226v"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261226v/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1125,4 +1125,30 @@ test("full-width soft-blue pause card over dimmed chat; accept flow; reset clean
   assert.match(css, /body\.agent-room-on \.inline-q-card\{[\s\S]*width:100%!important;background:#eef4ff!important;border:1px solid #cfe0ff!important/);
   assert.match(app, /classList\.remove\("agent-room-on", "questions-gate", "team-paused"/);
   assert.match(app, /querySelector\("\.brand"\)/);
+});
+
+test("verdict only on Show verdict click; @ picker visible; dim clears; Manager below", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(app, /verdictReady: false, verdictShown: false/);
+  assert.match(app, /verdict-ready-bar/); assert.match(app, /✓ Verdict ready/); assert.match(app, /data-show-verdict>Show verdict</);
+  assert.match(app, /Ask any of us with @ first/);
+  assert.match(app, /static showVerdict\(\)/);
+  assert.match(app, /verdictShown = true/);
+  // maybeReveal ready path must not render verdict directly
+  assert.match(app, /App\.state\.verdictReady = true;[\s\S]*App\.renderVerdictReady\(\);/);
+  assert.match(app, /!App\.state\.verdictShown && App\.state\.audit/);
+  assert.doesNotMatch(css, /body\.agent-room-on \.tag-picker\{display:none/);
+  assert.match(css, /\.assistant \.tag-picker/);
+  assert.match(css, /body:not\(\.team-paused\) \.team-chat-feed/);
+  assert.match(app, /agentTurnEnded && !App\.state\.agentRunning/);
+  assert.match(css, /body\.verdict-revealed \.assistant\{grid-row:2!important;position:static!important/);
+  assert.match(css, /\.show-verdict-btn/);
+});
+
+test("sticky verdict bar above chat input stays while chatting", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(app, /insertBefore\(bar, composer\)/);
+  assert.match(css, /\.verdict-ready-bar\{position:sticky/);
 });

@@ -1324,7 +1324,6 @@ body.agent-room-on .tag-pills{display:flex!important;gap:8px!important;flex-wrap
 body.agent-room-on .tag-pills button{
   background:#eef4ff!important;color:#17365d!important;border:0!important;
   border-radius:999px!important;padding:8px 12px!important;font-size:13px!important;font-weight:650!important}
-body.agent-room-on .tag-picker{display:none!important}
 body.agent-room-on .work-desks,body.agent-room-on .work-desk{display:none!important}
 @media(max-width:820px){
   body.agent-room-on .work-shell{padding:20px 16px!important}
@@ -1361,3 +1360,32 @@ body.verdict-revealed .assistant{
 @media(max-width:820px){
   body.agent-room-on .inline-question{left:12px!important;right:12px!important;bottom:12px!important}
 }
+
+/* Show verdict gate + fixes (2026-12-26v): verdict only on visitor click;
+   @ autocomplete visible in team + Manager inputs; Manager below verdict
+   in normal flow, never overlay; pause dim only while truly paused. */
+.show-verdict-btn{display:block;margin-top:12px;background:#0071e3!important;color:#fff!important;
+  border:0!important;border-radius:999px!important;padding:13px 30px!important;
+  font-size:16px!important;font-weight:700!important;cursor:pointer}
+.show-verdict-btn:hover{background:#0066cc!important}
+body.agent-room-on .tag-picker,.assistant .tag-picker{
+  display:block;position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:60;
+  background:#fff;border:1px solid #dfe3ea;border-radius:18px;
+  box-shadow:0 18px 44px rgba(0,0,0,.16);padding:6px}
+body.agent-room-on .tag-picker[hidden],.assistant .tag-picker[hidden]{display:none!important}
+.assistant .tag-input-wrap{position:relative;display:block;flex:1;min-width:0}
+body:not(.team-paused) .team-chat-feed,body:not(.team-paused) .team-composer{
+  opacity:1!important;filter:none!important}
+body.verdict-revealed .app-shell{grid-template-rows:auto auto auto!important}
+body.verdict-revealed .rail{display:none!important}
+body.verdict-revealed .workspace{grid-row:1!important;position:static!important}
+body.verdict-revealed .assistant{grid-row:2!important;position:static!important;
+  inset:auto!important;transform:none!important;z-index:auto!important;
+  float:none!important;clear:both}
+
+.verdict-ready-bar{position:sticky;bottom:86px;z-index:50;display:flex;align-items:center;
+  justify-content:space-between;gap:14px;margin:14px 0 0;padding:12px 14px 12px 20px;
+  background:#fff;border:1px solid #dfe3ea;border-radius:999px;
+  box-shadow:0 14px 36px rgba(0,0,0,.12)}
+.verdict-ready-label{font-weight:700;color:#1d1d1f}
+.verdict-ready-bar .show-verdict-btn{margin:0!important;padding:11px 26px!important}
