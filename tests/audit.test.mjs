@@ -161,7 +161,7 @@ test("desk work sequence shows actual parsed evidence, not canned copy", async (
   const policy = parsePolicy(`${billText}\n${claimText}`);
   const a = computeAudit(parseBill(billText), policy);
   const desks = App.deskWork(a, { hasPolicy: true, sample: true });
-  assert.deepEqual(desks.map((d) => d.name), ["Bina · Bill Desk", "Pia · Policy Desk", "Clara · Claim Desk", "Rhea · Rights Desk"]);
+  assert.deepEqual(desks.map((d) => d.name), ["Bill Desk", "Policy Desk", "Claim Desk", "Rights Desk"]);
   assert.match(desks[0].result, /17 lines/);
   assert.ok(desks[0].chips.some((c) => /line 8 & 9/.test(c)));
   assert.ok(desks[0].chips.some((c) => /MISC-4471/.test(c)));
@@ -199,7 +199,7 @@ test("real agent events drive desk state; no staged completion", async () => {
   assert.equal(desks.policy.state, "declined");
   // Desks that never emitted events stay waiting and are named in outcome.
   assert.equal(desks.claim.state, "waiting");
-  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 9000 }), /Clara · Claim Desk, Rhea · Rights Desk did not run/);
+  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 9000 }), /Claim Desk, Rights Desk did not run/);
   assert.match(agentOutcome(desks, { status: "failed", error: "rate limit" }), /Agents could not finish \(rate limit\) — code verdict ready/);
   assert.match(agentOutcome(desks, { status: "skipped" }), /skipped by you/);
 });
@@ -270,7 +270,7 @@ test("agent room reuses rail as team chat with real-event feed and new-bill rest
   assert.match(css, /\.agent-room-feed\{[^}]*overflow-y:auto/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /classList\.add\("agent-room-on"\)/);
-  assert.match(app, /Maya →/);
+  assert.match(app, /Manager →/);
 });
 
 test("needs-you queue shows real question cards above Ask", () => {
@@ -278,7 +278,7 @@ test("needs-you queue shows real question cards above Ask", () => {
   assert.match(html, /Needs you/);
   assert.ok(html.indexOf('id="needs-you"') < html.indexOf('id="agent-app"'));
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  for (const marker of ["Allow Pia · Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry failed desks"]) {
+  for (const marker of ["Allow Policy Desk?", "Nothing needs you.", "data-consent-proxy", "Not mine — flag", "Hospital email?", "Approve the grievance letter?", "Retry failed desks"]) {
     assert.ok(app.includes(marker), marker);
   }
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
@@ -335,10 +335,10 @@ test("terminal outcome: done/declined desks beat timeout or front error", async 
   desks.rights.state = "done"; desks.policy.state = "declined";
   assert.equal(resolveOutcome(desks, "timeout"), "completed");
   assert.equal(resolveOutcome(desks, "failed"), "completed");
-  assert.match(agentOutcome(desks, { status: "timeout", elapsedMs: 75000 }), /finished in 75s · Pia declined/);
+  assert.match(agentOutcome(desks, { status: "timeout", elapsedMs: 75000 }), /finished in 75s · Policy Desk declined/);
   desks.claim.state = "failed";
   assert.equal(resolveOutcome(desks, "timeout"), "timeout");
-  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 5000 }), /Clara · Claim Desk failed/);
+  assert.match(agentOutcome(desks, { status: "completed", elapsedMs: 5000 }), /Claim Desk failed/);
   // Declined Policy is excluded from later runs for the same bill.
   const prompt = orchestrationPrompt({ mode: "claim-mails", exclude: ["policy"] });
   assert.doesNotMatch(prompt, /policy_desk partner/);
@@ -437,12 +437,12 @@ test("team chat language comes from real events, tool names behind details", asy
   const intro = applyAgentEvent(desks, { type: "turn.started" }, 0).feed;
   assert.equal(intro.key, "front");
   assert.match(intro.text, /Team, we have a bill to check/);
-  // Delegation becomes a Maya assignment, not a scan log line.
+  // Delegation becomes a Manager assignment, not a scan log line.
   const assign = applyAgentEvent(desks,
     { type: "tool.started", source: { agent: "bill_verdict_assistant" }, tool: { name: "bill_desk" } }, 1000).feed;
   assert.equal(assign.kind, "assign");
   assert.equal(assign.to, "bill");
-  assert.match(assign.text, /Bina, please check every charge/);
+  assert.match(assign.text, /Bill Desk, please check every charge/);
   // Tool call becomes a human step; raw name only in the details field.
   const step = applyAgentEvent(desks,
     { type: "tool.started", source: { agent: "bill_desk" }, tool: { name: "website_run_audit" } }, 2000).feed;
@@ -466,9 +466,9 @@ test("team chat language comes from real events, tool names behind details", asy
   // Closing roll-call names missing desks; no invented messages for them.
   desks.bill.state = "done"; desks.rights.state = "done";
   const closing = teamClosing(desks, { status: "completed", questionsLeft: 1 });
-  assert.match(closing, /Bina · Bill Desk, Rhea · Rights Desk reported in/);
-  assert.match(closing, /Pia was declined/);
-  assert.match(closing, /Clara · Claim Desk couldn't finish/);
+  assert.match(closing, /Bill Desk, Rights Desk reported in/);
+  assert.match(closing, /Policy Desk was declined/);
+  assert.match(closing, /Claim Desk couldn't finish/);
   assert.match(closing, /Answer the question on the right/);
   assert.match(teamClosing(desks, { status: "skipped" }), /skipped the team check/);
 });
@@ -525,7 +525,7 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.intro-member\[aria-pressed=true\]/);
   assert.match(css, /\.intro-bubble\{/);
-  // Light network stage: Maya centre, desks at nodes, soft blue links (no black stage).
+  // Light network stage: Manager centre, desks at nodes, soft blue links (no black stage).
   assert.match(html, /id="team-stage" data-selected="front"/);
   for (const node of ["node-front", "node-bill", "node-policy", "node-claim", "node-rights"]) {
     assert.ok(html.includes(node), node);
@@ -551,31 +551,32 @@ test("landing is an interactive team intro, no sample numbers", async () => {
   assert.match(app, /stage\.dataset\.selected = key/);
 });
 
-test("agents have role-matching names and bot avatars everywhere", async () => {
+test("agents use role labels only and bot avatars everywhere", async () => {
   const { TEAM, DESKS, TEAM_INTRO, botAvatar, AVATAR_ASSETS, teamMember } =
     await import("../public/agent-orchestration.js");
-  assert.deepEqual(TEAM.map((m) => [m.person, m.desk]), [
-    ["Maya", "Manager (Front Desk)"], ["Bina", "Bill Desk"], ["Pia", "Policy Desk"],
-    ["Clara", "Claim Desk"], ["Rhea", "Rights Desk"],
+  assert.deepEqual(TEAM.map((m) => [m.label, m.desk]), [
+    ["Manager", "Manager"], ["Bill Desk", "Bill Desk"], ["Policy Desk", "Policy Desk"],
+    ["Claim Desk", "Claim Desk"], ["Rights Desk", "Rights Desk"],
   ]);
   assert.deepEqual(DESKS.map((d) => d.agent),
     ["bill_desk", "policy_desk", "claim_desk", "rights_desk"]); // IDs unchanged
   for (const m of TEAM) {
-    assert.equal(m.name, `${m.person} · ${m.desk}`);
-    assert.match(TEAM_INTRO[m.key].intro, new RegExp(`I'm ${m.person}`));
+    assert.equal(m.name, m.desk);
+    assert.match(TEAM_INTRO[m.key].intro, new RegExp(`I'm your ${m.desk}`));
     const img = botAvatar(m.key, { label: true });
     assert.match(img, /class="bot-avatar"/);
-    assert.ok(img.includes(`alt="${m.person}, ${m.desk} bot avatar"`));
+    assert.ok(img.includes(`alt="${m.desk} bot avatar"`));
     assert.ok(img.includes(`src="${AVATAR_ASSETS[m.key]}"`));
     assert.ok(existsSync(new URL(`../public/${AVATAR_ASSETS[m.key]}`, import.meta.url)), AVATAR_ASSETS[m.key]);
   }
-  assert.equal(AVATAR_ASSETS.front, "assets/avatars/maya.svg"); // B pastel tools: headset+star clipboard Maya
-  assert.equal(AVATAR_ASSETS.claim, "assets/avatars/clara.svg"); // B pastel tools: pink rupee coin+calculator Clara
-  assert.equal(teamMember("policy").person, "Pia");
+  assert.equal(AVATAR_ASSETS.front, "assets/avatars/maya.svg"); // B pastel tools: headset+star clipboard Manager
+  assert.equal(AVATAR_ASSETS.claim, "assets/avatars/clara.svg"); // B pastel tools: pink rupee coin+calculator Claim Desk
+  assert.equal(teamMember("policy").label, "Policy Desk");
   assert.equal(TEAM_INTRO.front.intro,
-    "I'm Maya, your manager. I assign the team, collect your answers, and give one verdict.");
+    "I'm your Manager. I assign the team, collect your answers, and give one verdict.");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  for (const name of ["Maya", "Bina", "Pia", "Clara", "Rhea"]) assert.ok(html.includes(name), name);
+  for (const name of ["Manager", "Bill Desk", "Policy Desk", "Claim Desk", "Rights Desk"]) assert.ok(html.includes(name), name);
+  assert.doesNotMatch(html, /\b(Maya|Bina|Pia|Clara|Rhea)\b/); // role labels only, no personal names
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /hydrateBotAvatars\(\)/);
   assert.match(app, /botAvatar\(d\.key\)/);
@@ -586,28 +587,28 @@ test("agents have role-matching names and bot avatars everywhere", async () => {
   assert.match(css, /\.work-avatar \.bot-avatar\{object-fit:contain/); // desk cards show full bot+tool
   assert.match(css, /\.team-intro\{[^}]*background:none;border:0/); // blended into page, no card/blue panel
   assert.match(css, /@keyframes bot-float/); // bots idle-animate
-  assert.match(css, /@keyframes maya-breathe/);
+  assert.match(css, /@keyframes manager-breathe/);
   assert.doesNotMatch(css, /linear-gradient\(165deg,#ffffff/); // no blue stage panel
   assert.doesNotMatch(css, /linear-gradient\(165deg,#0b1226/);
 });
 
-test("Ask is Chat with Maya; gate/landing visibility and feed dedupe", () => {
+test("Ask is Chat with Manager; gate/landing visibility and feed dedupe", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(html, /id="maya-head-avatar"/);
+  assert.match(html, /id="manager-head-avatar"/);
   assert.match(html, /Manager · I have the full verdict/);
-  assert.match(html, /data-maya-q="questionable"/);
+  assert.match(html, /data-manager-q="questionable"/);
   assert.match(html, /Why does insurance pay less\?/);
   assert.match(html, /What should I do next\?/);
   assert.doesNotMatch(html, /Ask anything/);
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.match(app, /Chat with Maya/);
-  assert.match(app, /Ask Maya…/);
+  assert.match(app, /Chat with Manager/);
+  assert.match(app, /Ask Manager…/);
   assert.match(app, /seenFeed\.has\(sig\)/);
-  assert.match(app, /Rhea did not report, so the code draft is ready/);
+  assert.match(app, /Rights Desk did not report, so the code draft is ready/);
   assert.match(app, /assistantMode !== mode/);
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
-  assert.match(site, /I'm Maya — your manager/);
-  assert.match(site, /placeholder = "Ask Maya…"/);
+  assert.match(site, /I'm your Manager/);
+  assert.match(site, /placeholder = "Ask Manager…"/);
   assert.match(site, /data-agent-check/);
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
@@ -651,8 +652,8 @@ test("daily quota stops rotation; Workers AI binding is zero-spend fallback", as
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /body\.agent-room-on \.sharpen\{flex:0 0 auto;max-height:34dvh/);
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(html, /team-member-role">Manager</);
-  assert.match(html, /team-member-role">Rights</);
+  assert.match(html, /team-member-name">Manager</);
+  assert.match(html, /team-member-name">Rights Desk</);
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(wrangler, /\[ai\]\nbinding = "AI"/);
 });
@@ -723,12 +724,12 @@ test("bot state animations: listening/working/talking/done/failed/declined from 
   assert.match(app, /wav\.dataset\.botState = botStateFor\(d\.state\)/); // desk cards
   assert.match(app, /talkState = item\.kind === "fail" \? "failed"/); // chat bubbles
   assert.match(app, /state === "consent" \? "consent" : "talking"/); // typing
-  assert.match(app, /initMayaState\(\)/);
-  assert.match(app, /billverdict:maya-state/);
+  assert.match(app, /initManagerState\(\)/);
+  assert.match(app, /billverdict:manager-state/);
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
-  assert.match(site, /mayaState\("working"\)/);
-  assert.match(site, /agent\.output\.delta.*mayaState\("talking"\)/);
-  assert.match(site, /turn\.completed.*mayaState\("done"\)/);
+  assert.match(site, /managerState\("working"\)/);
+  assert.match(site, /agent\.output\.delta.*managerState\("talking"\)/);
+  assert.match(site, /turn\.completed.*managerState\("done"\)/);
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.equal((html.match(/data-bot-state="listening"/g) || []).length, 12);
 });

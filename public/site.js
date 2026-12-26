@@ -17,7 +17,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "Hi, I'm Maya — your manager. I have the full verdict and the whole team behind me. Ask me anything about your bill.";
+  static GREETING = "Hi, I'm your Manager. I have the full verdict and the whole team behind me. Ask me anything about your bill.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -57,7 +57,7 @@ export class AssistantMount {
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
         ? "Assistant needs your AI provider key. Add it in AI model settings below."
-        : "Maya is here — she has the full verdict.";
+        : "Manager is here — I have the full verdict.";
       if (!needsKey) {
         AssistantMount.greet();
         AssistantMount.markChat();
@@ -90,27 +90,27 @@ export class AssistantMount {
     let active = 0;
     const original = engine.streamTurn.bind(engine);
     engine.isBusy = () => active > 0;
-    const mayaState = (state) => {
+    const managerState = (state) => {
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("billverdict:maya-state", { detail: { state } }));
+        window.dispatchEvent(new CustomEvent("billverdict:manager-state", { detail: { state } }));
       }
     };
     engine.streamTurn = (text, options) => {
       const stream = original(text, options);
       active++;
-      mayaState("working"); // Maya is answering/coordinating now
+      managerState("working"); // Manager is answering/coordinating now
       const wrapped = (async function* () {
         try {
           for await (const event of stream) {
-            // Talking only while Maya's own words are streaming/reporting.
-            if (event.type === "agent.output.delta" || event.type === "agent.completed") mayaState("talking");
-            else if (event.type === "turn.completed") mayaState("done");
-            else if (event.type === "turn.failed" || event.type === "agent.failed") mayaState("failed");
+            // Talking only while Manager's own words are streaming/reporting.
+            if (event.type === "agent.output.delta" || event.type === "agent.completed") managerState("talking");
+            else if (event.type === "turn.completed") managerState("done");
+            else if (event.type === "turn.failed" || event.type === "agent.failed") managerState("failed");
             yield event;
           }
         } finally {
           active--;
-          if (active === 0) setTimeout(() => { if (active === 0) mayaState("listening"); }, 2600);
+          if (active === 0) setTimeout(() => { if (active === 0) managerState("listening"); }, 2600);
         }
       })();
       wrapped.steer = stream.steer;
@@ -130,7 +130,7 @@ export class AssistantMount {
 
   static markChat() {
     const input = document.querySelector("#ns-input");
-    if (input) { input.setAttribute("data-agent-check", "input"); input.placeholder = "Ask Maya…"; }
+    if (input) { input.setAttribute("data-agent-check", "input"); input.placeholder = "Ask Manager…"; }
     document.querySelectorAll("#agent-app button").forEach((b) => {
       if (/send/i.test(b.textContent || "")) b.setAttribute("data-agent-check", "send");
     });

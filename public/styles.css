@@ -193,7 +193,7 @@ label[for],.tab-panel label{display:block;color:var(--muted);font-size:14px;marg
 .assistant-head{display:flex;align-items:center;gap:11px}
 .assistant-head-text{flex:1;min-width:0}
 #assistant-subtitle{margin:1px 0 0;color:var(--faint);font-size:13px}
-.maya-head-avatar{width:44px;height:44px;font-size:16px}
+.manager-head-avatar{width:44px;height:44px;font-size:16px}
 .assistant-head h2{margin:0;font-size:24px;font-weight:650;letter-spacing:-.02em}
 #assistant-close{background:#e8e8ed;border:0;width:30px;height:30px;border-radius:50%;font-size:16px;color:var(--muted);line-height:1}
 #assistant-status{color:var(--faint);font-size:13.5px;margin:8px 0}
@@ -368,7 +368,7 @@ body>dialog button{margin-right:8px}
 .tab-panel:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 
 /* Team chat: left rail becomes a team working together, not a scan log.
-   Maya, the manager, coordinates from the right; desks report from the left. */
+   The Manager, coordinates from the right; desks report from the left. */
 .agent-room{display:none;flex-direction:column;min-height:0;flex:1 1 auto}
 body.agent-room-on .rail-hero{display:none}
 body.agent-room-on .agent-room{display:flex}
@@ -458,10 +458,10 @@ body.agent-room-on .privacy-line{display:none}
 
 /* Needs you: question queue above Ask chat */
 #needs-you{flex:0 1 auto;min-height:0;max-height:48%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.maya-chips{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 4px}
-.maya-chips[hidden]{display:none}
-.maya-chips button{background:#eef4ff;border:1px solid rgba(0,113,227,.25);color:var(--blue-dark);border-radius:980px;padding:8px 14px;font-size:13.5px;font-weight:550;min-height:38px}
-.maya-chips button:hover{background:#dbeafe}
+.manager-chips{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 4px}
+.manager-chips[hidden]{display:none}
+.manager-chips button{background:#eef4ff;border:1px solid rgba(0,113,227,.25);color:var(--blue-dark);border-radius:980px;padding:8px 14px;font-size:13.5px;font-weight:550;min-height:38px}
+.manager-chips button:hover{background:#dbeafe}
 .q-progress{margin:4px 0 8px;color:var(--blue);font-weight:650;font-size:13.5px}
 .q-card{background:#fff8e6;border:1px solid rgba(255,159,10,.35);border-radius:20px;padding:16px}
 .q-card h3{margin:0;font-size:19px;letter-spacing:-.015em}
@@ -475,7 +475,7 @@ body.agent-room-on .privacy-line{display:none}
 .q-receipt{margin:8px 0 0}
 
 /* Question gate: Ask appears only after verdict reveal */
-body.questions-gate #agent-app,body.questions-gate .maya-chips,body.questions-gate #assistant-status{display:none}
+body.questions-gate #agent-app,body.questions-gate .manager-chips,body.questions-gate #assistant-status{display:none}
 body.questions-gate #needs-you{max-height:none;flex:1 1 auto}
 .waiting-shell h2{font-size:clamp(32px,4vw,48px);letter-spacing:-.025em;margin:6px 0}
 .waiting-copy{color:var(--muted);font-size:17px;max-width:560px}
@@ -511,7 +511,7 @@ body.questions-gate #needs-you{max-height:none;flex:1 1 auto}
   animation:bot-float 4.6s ease-in-out infinite;transform-origin:50% 88%}
 .node-bill .team-avatar{animation-delay:-.7s}.node-policy .team-avatar{animation-delay:-1.8s}
 .node-claim .team-avatar{animation-delay:-2.6s}.node-rights .team-avatar{animation-delay:-3.4s}
-.node-front .team-avatar{width:132px;height:168px;animation:maya-breathe 5.2s ease-in-out infinite}
+.node-front .team-avatar{width:132px;height:168px;animation:manager-breathe 5.2s ease-in-out infinite}
 .intro-member .bot-avatar{object-fit:contain;object-position:50% 100%;border-radius:0;
   filter:drop-shadow(0 14px 16px rgba(0,0,0,.16))}
 .intro-member[aria-pressed=true]{transform:translate(-50%,-55%)}
@@ -521,7 +521,7 @@ body.questions-gate #needs-you{max-height:none;flex:1 1 auto}
   box-shadow:0 0 0 1.5px rgba(0,113,227,.35)}
 @keyframes bot-float{0%,100%{transform:translateY(0) rotate(-1.1deg)}50%{transform:translateY(-9px) rotate(1.1deg)}}
 @keyframes bot-selected{0%,100%{transform:translateY(-4px) scale(1.08) rotate(-.7deg)}50%{transform:translateY(-14px) scale(1.10) rotate(.7deg)}}
-@keyframes maya-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-7px) scale(1.025)}}
+@keyframes manager-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-7px) scale(1.025)}}
 @keyframes platform-breathe{0%,100%{transform:translateX(-50%) scale(1);opacity:.85}50%{transform:translateX(-50%) scale(.9);opacity:.6}}
 .intro-name{font-size:16px;font-weight:700;margin-top:9px}
 .node-front .intro-name{font-size:20px;margin-top:12px}
