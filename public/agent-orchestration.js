@@ -7,11 +7,46 @@
 // events say so.
 
 export const DESKS = [
-  { key: "bill", agent: "bill_desk", name: "Bill Desk", initial: "B", waiting: "Waiting for front desk…" },
-  { key: "policy", agent: "policy_desk", name: "Policy Desk", initial: "P", waiting: "Waiting for front desk…" },
-  { key: "claim", agent: "claim_desk", name: "Claim Desk", initial: "C", waiting: "Waiting for front desk…" },
-  { key: "rights", agent: "rights_desk", name: "Rights Desk", initial: "R", waiting: "Waiting for front desk…" },
+  { key: "bill", agent: "bill_desk", name: "Bill Desk", initial: "B", role: "Charges & evidence", waiting: "Waiting for Front Desk…" },
+  { key: "policy", agent: "policy_desk", name: "Policy Desk", initial: "P", role: "Cover rules", waiting: "Waiting for Front Desk…" },
+  { key: "claim", agent: "claim_desk", name: "Claim Desk", initial: "C", role: "Payout & documents", waiting: "Waiting for Front Desk…" },
+  { key: "rights", agent: "rights_desk", name: "Rights Desk", initial: "R", role: "Grievance & escalation", waiting: "Waiting for Front Desk…" },
 ];
+
+// The team as people in a chat: Front Desk coordinates from the right,
+// the four desks report from the left. Presentation only — every message
+// below is still derived from a real stream/consent event.
+export const TEAM = [
+  { key: "front", name: "Front Desk", initial: "F", role: "Coordinator" },
+  ...DESKS.map(({ key, name, initial, role }) => ({ key, name, initial, role })),
+];
+
+const ASSIGNMENTS = {
+  bill: "Bill Desk, please check every charge line by line and flag anything questionable, with line numbers.",
+  policy: "Policy Desk, please check the cover rules — room limit, co-pay and previous claims — and how they cut the payout.",
+  claim: "Claim Desk, please work out what insurance may pay, what gets deducted, and which documents are still needed.",
+  rights: "Rights Desk, please prepare the grievance draft for the flagged charges. Nothing sends without approval.",
+};
+
+// Human step for a real tool call. Raw tool names stay behind "details".
+const TOOL_STEPS = {
+  website_run_audit: { bill: "Checking every line against the audit…", claim: "Running the payout maths…", default: "Checking the numbers…" },
+  website_get_audit_state: { default: "Reading the audit so far…" },
+  website_get_verdict: { default: "Reading the verdict so far…" },
+  website_parse_bill: { default: "Reading the bill…" },
+  website_draft_grievance: { default: "Drafting the grievance letter…" },
+  website_explain_term: { default: "Looking up that term in plain English…" },
+  website_add_note_flag: { default: "Saving your note to the audit trail…" },
+  website_get_policy_rules: { default: "Checking the policy rules…" },
+  website_policy_calculate: { default: "Working out the payout…" },
+  website_rescan_claims: { default: "Rescanning the claim mails…" },
+  website_send_grievance: { default: "Opening your mail app with the approved letter…" },
+};
+
+export function humanToolStep(key, toolName) {
+  const step = TOOL_STEPS[toolName];
+  return step?.[key] || step?.default || "Working on my part…";
+}
 
 const AGENT_TO_KEY = {
   bill_desk: "bill",
@@ -98,10 +133,10 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
     const d = desks.policy;
     if (d && d.state !== "done") {
       d.state = "consent";
-      d.action = "Waiting for your consent in the Ask panel…";
+      d.action = "Paused — waiting for your OK to contact Policy Desk.";
       d.startedAt = d.startedAt || now;
     }
-    return { key: "policy", feed: { who: "Policy Desk", text: "Waiting for your consent to contact the separate-origin Policy Desk." } };
+    return { key: "policy", feed: { who: "Front Desk", key: "front", kind: "pause", text: "Quick pause: Policy Desk works from a separate site, so we need your OK before contacting them. The rest of the team keeps going — your answer card is on the right." } };
   }
   if (event.type === "consent.decision") {
     const d = desks.policy;
@@ -112,13 +147,13 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
         d.result = "Policy Desk declined by you; local maths used.";
         d.endedAt = now;
       }
-      return { key: "policy", feed: { who: "Policy Desk", text: "You declined. Continuing with local policy maths." } };
+      return { key: "policy", feed: { who: "Front Desk", key: "front", kind: "decision", text: "No problem — Policy Desk stays out of it. We'll cover that part with local policy maths." } };
     }
     if (d && d.state === "consent") {
       d.state = "working";
-      d.action = "Consent given — contacting Policy Desk…";
+      d.action = "Thanks — contacting Policy Desk now…";
     }
-    return { key: "policy", feed: { who: "Policy Desk", text: "Consent given. Contacting the separate-origin Policy Desk." } };
+    return { key: "policy", feed: { who: "Front Desk", key: "front", kind: "decision", text: "Thanks for the OK — contacting Policy Desk now." } };
   }
 
   const key = deskKeyForEvent(event);
@@ -127,15 +162,15 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
 
   switch (event.type) {
     case "turn.started":
-      return { key: "front", feed: { who: "Front desk", text: "Real agent turn started." } };
+      return { key: "front", feed: { who: "Front Desk", key: "front", kind: "intro", text: "Team, we have a bill to check. I'll coordinate — everyone report back with evidence, please." } };
     case "agent.started": {
-      if (key === "front") return { key, feed: { who: "Front desk", text: "Coordinating the four desks." } };
+      if (key === "front") return { key, feed: null }; // intro already said it
       if (!desk) return { key, feed: null };
       if (desk.state === "declined") return { key, feed: null };
       desk.state = "working";
       desk.startedAt = desk.startedAt || now;
-      desk.action = "Agent running…";
-      return { key, feed: { who: desk.name, text: "Agent started." } };
+      desk.action = "On it…";
+      return { key, feed: null }; // typing indicator carries the ack
     }
     case "tool.started": {
       const delegated = deskKeyForAgent(toolName);
@@ -144,58 +179,59 @@ export function applyAgentEvent(desks, event, now = Date.now()) {
           desk.state = desk.state === "consent" ? "consent" : "working";
           desk.startedAt = desk.startedAt || now;
           desk.action = key === "policy" && desk.state === "consent"
-            ? "Waiting for your consent in the Ask panel…"
-            : "Delegated by front desk…";
+            ? "Paused — waiting for your OK to contact Policy Desk."
+            : "On it…";
         }
-        return { key, feed: { who: "Front desk", text: `Delegated to ${desk.name}.` } };
+        return { key, feed: { who: "Front Desk", key: "front", kind: "assign", to: key, text: ASSIGNMENTS[key] || `${desk.name}, please check your part and report with evidence.` } };
       }
-      if (!desk) return { key, feed: toolName ? { who: "Front desk", text: `Calling ${toolName}…` } : null };
+      if (!desk) return { key, feed: toolName ? { who: "Front Desk", key: "front", kind: "step", tool: toolName, text: humanToolStep("front", toolName) } : null };
       desk.state = desk.state === "consent" ? "consent" : "working";
       desk.startedAt = desk.startedAt || now;
       if (!desk.tools.includes(toolName)) desk.tools.push(toolName);
-      desk.action = `Calling ${toolName}…`;
-      return { key, feed: { who: desk.name, text: `Calling ${toolName}…` } };
+      desk.action = humanToolStep(key, toolName);
+      return { key, feed: { who: desk.name, key, kind: "step", tool: toolName, text: desk.action } };
     }
     case "tool.completed": {
       const delegated = deskKeyForAgent(toolName);
       if (delegated && delegated !== "front") return { key, feed: null }; // agent.completed carries the report
-      if (!desk) return { key, feed: toolName ? { who: "Front desk", text: `${toolName} done.` } : null };
-      desk.action = `${toolName} done. Agent thinking…`;
-      return { key, feed: { who: desk.name, text: `${toolName} done.` } };
+      if (!desk) return { key, feed: null };
+      desk.action = "Putting my finding together…";
+      return { key, feed: null }; // typing persists until the desk reports
     }
     case "tool.failed": {
-      if (!desk) return { key, feed: { who: "Front desk", text: `${toolName} failed.` } };
+      if (!desk) return { key, feed: { who: "Front Desk", key: "front", kind: "fail", tool: toolName, text: "That check hit a snag — carrying on with the rest." } };
       if (key === "policy" && desk.state === "declined") return { key, feed: null };
-      desk.action = `${toolName} failed. Agent continuing…`;
+      desk.action = "That check hit a snag — carrying on…";
       desk.error = cleanPreview(event.error || event.resultPreview || "");
-      return { key, feed: { who: desk.name, text: `${toolName} failed.` } };
+      return { key, feed: { who: desk.name, key, kind: "fail", tool: toolName, detail: desk.error, text: "That check hit a snag — carrying on with what I have." } };
     }
     case "agent.completed": {
       if (key === "front") {
-        return { key, feed: { who: "Front desk", text: cleanPreview(event.resultPreview) || "Front desk finished." } };
+        const text = cleanPreview(event.resultPreview);
+        return { key, feed: text ? { who: "Front Desk", key: "front", kind: "report", text } : null };
       }
       if (!desk || desk.state === "declined") return { key, feed: null };
       desk.state = "done";
       desk.endedAt = now;
       desk.result = cleanPreview(event.resultPreview) || "Done.";
       desk.action = "";
-      return { key, feed: { who: desk.name, text: desk.result } };
+      return { key, feed: { who: desk.name, key, kind: "report", text: desk.result } };
     }
     case "agent.failed": {
-      if (key === "front") return { key, feed: { who: "Front desk", text: "Front desk failed." } };
+      if (key === "front") return { key, feed: { who: "Front Desk", key: "front", kind: "fail", detail: cleanPreview(event.error || ""), text: "I hit a limit coordinating the team — the code verdict will cover it." } };
       if (!desk) return { key, feed: null };
       desk.state = "failed";
       desk.endedAt = now;
       desk.error = cleanPreview(event.error || "");
-      desk.action = "Agent failed.";
-      return { key, feed: { who: desk.name, text: `Failed${desk.error ? `: ${desk.error}` : "."}` } };
+      desk.action = "Couldn't finish — local maths covers my part.";
+      return { key, feed: { who: desk.name, key, kind: "fail", detail: desk.error, text: "I hit a limit and couldn't finish my part — local maths will cover it, and the verdict will say so." } };
     }
     case "agent.output.delta":
       return { key, feed: null }; // deltas are not desk evidence; final reports are
     case "turn.completed":
-      return { key: "front", feed: { who: "Front desk", text: "Agent turn completed." } };
+      return { key: "front", feed: null }; // page adds the honest roll-call
     case "turn.failed":
-      return { key: "front", feed: { who: "Front desk", text: "Agent turn failed." } };
+      return { key: "front", feed: { who: "Front Desk", key: "front", kind: "fail", detail: cleanPreview(event.error || ""), text: "The team turn hit a limit — whatever desks already reported still counts, and the code verdict covers the rest." } };
     default:
       return { key, feed: null };
   }
@@ -227,6 +263,26 @@ export function orchestrationPrompt({ mode = "bill", sample = false, claimMailCo
     "After results: final max 50 words, numbers only from desk/tool results, name any desk that failed or was declined.",
     sample ? "Sample data; label it sample." : "",
   ].filter(Boolean).join("\n");
+}
+
+// Front Desk closing message, from real desk states only. A desk that
+// never reported is named as such — never given an invented message.
+export function teamClosing(desks, { status = "completed", questionsLeft = 0 } = {}) {
+  if (status === "skipped") return "You skipped the team check — the code verdict is ready, and it will say the agents were skipped.";
+  if (status === "unavailable") return "I couldn't reach the team just now — showing the code verdict instead.";
+  const done = DESKS.filter((d) => desks[d.key].state === "done").map((d) => d.name);
+  const declined = desks.policy.state === "declined";
+  const failed = DESKS.filter((d) => desks[d.key].state === "failed").map((d) => d.name);
+  const missing = DESKS.filter((d) => ["waiting", "working", "consent", "skipped"].includes(desks[d.key].state)).map((d) => d.name);
+  const parts = [];
+  if (done.length) parts.push(`That's ${done.join(", ")} reported in`);
+  if (declined) parts.push("Policy Desk was declined, so local maths covered it");
+  if (failed.length) parts.push(`${failed.join(", ")} couldn't finish`);
+  if (missing.length) parts.push(`${missing.join(", ")} did not report`);
+  const roll = parts.length ? `${parts.join("; ")}.` : "The team could not report this time.";
+  return questionsLeft > 0
+    ? `${roll} Answer the question${questionsLeft === 1 ? "" : "s"} on the right and the verdict is yours.`
+    : `${roll} The verdict is ready.`;
 }
 
 // Honest outcome label for the verdict banner. Never claims a desk ran when

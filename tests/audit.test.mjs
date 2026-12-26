@@ -260,7 +260,7 @@ test("Action panel scrolls and approval footer stays reachable", () => {
   assert.match(app, /class="action-footer">[\s\S]*grievance-approved[\s\S]*send-btn/);
 });
 
-test("agent room reuses rail with real-event feed and new-bill restore", () => {
+test("agent room reuses rail as team chat with real-event feed and new-bill restore", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /class="agent-room"/);
   assert.match(html, /id="agent-room-feed"/);
@@ -390,4 +390,72 @@ test("proxy rotates free models on 429 and never allows paid models", async () =
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("team chat language comes from real events, tool names behind details", async () => {
+  const { initialDeskState, applyAgentEvent, humanToolStep, teamClosing, TEAM } =
+    await import("../public/agent-orchestration.js");
+  assert.deepEqual(TEAM.map((m) => m.key), ["front", "bill", "policy", "claim", "rights"]);
+  const desks = initialDeskState();
+  const intro = applyAgentEvent(desks, { type: "turn.started" }, 0).feed;
+  assert.equal(intro.key, "front");
+  assert.match(intro.text, /Team, we have a bill to check/);
+  // Delegation becomes a Front Desk assignment, not a scan log line.
+  const assign = applyAgentEvent(desks,
+    { type: "tool.started", source: { agent: "bill_verdict_assistant" }, tool: { name: "bill_desk" } }, 1000).feed;
+  assert.equal(assign.kind, "assign");
+  assert.equal(assign.to, "bill");
+  assert.match(assign.text, /Bill Desk, please check every charge/);
+  // Tool call becomes a human step; raw name only in the details field.
+  const step = applyAgentEvent(desks,
+    { type: "tool.started", source: { agent: "bill_desk" }, tool: { name: "website_run_audit" } }, 2000).feed;
+  assert.equal(step.text, "Checking every line against the audit…");
+  assert.equal(step.tool, "website_run_audit");
+  assert.doesNotMatch(step.text, /website_/);
+  assert.equal(humanToolStep("claim", "website_run_audit"), "Running the payout maths…");
+  assert.equal(humanToolStep("rights", "website_draft_grievance"), "Drafting the grievance letter…");
+  // Consent is a team pause; decline is covered honestly, never done.
+  const pause = applyAgentEvent(desks, { type: "consent.waiting" }, 3000).feed;
+  assert.equal(pause.kind, "pause");
+  assert.match(pause.text, /need your OK/);
+  const declined = applyAgentEvent(desks, { type: "consent.decision", decision: "decline" }, 4000).feed;
+  assert.match(declined.text, /local policy maths/);
+  assert.equal(desks.policy.state, "declined");
+  // Failure is honest team language with the raw error in details only.
+  const fail = applyAgentEvent(desks,
+    { type: "agent.failed", source: { agent: "claim_desk" }, error: "HTTP 429" }, 5000).feed;
+  assert.match(fail.text, /couldn't finish my part/);
+  assert.equal(fail.detail, "HTTP 429");
+  // Closing roll-call names missing desks; no invented messages for them.
+  desks.bill.state = "done"; desks.rights.state = "done";
+  const closing = teamClosing(desks, { status: "completed", questionsLeft: 1 });
+  assert.match(closing, /Bill Desk, Rights Desk reported in/);
+  assert.match(closing, /Policy Desk was declined/);
+  assert.match(closing, /Claim Desk couldn't finish/);
+  assert.match(closing, /Answer the question on the right/);
+  assert.match(teamClosing(desks, { status: "skipped" }), /skipped the team check/);
+});
+
+test("team chat screen: members, checklist, bubbles, typing, no scan bars", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /Your bill team/);
+  for (const key of ["front", "bill", "policy", "claim", "rights"]) {
+    assert.ok(html.includes(`data-member="${key}"`), key);
+  }
+  for (const key of ["bill", "policy", "claim", "rights"]) {
+    assert.ok(html.includes(`data-check="${key}"`), key);
+  }
+  const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.chat-msg\.from-front\{flex-direction:row-reverse\}/);
+  assert.match(css, /\.chat-msg\.grouped \.team-avatar\{visibility:hidden\}/);
+  assert.match(css, /\.typing-dots i\{[^}]*animation:typing-bounce/);
+  assert.match(css, /\.team-checklist\{position:sticky/);
+  assert.match(css, /\.agent-room-feed\{[^}]*overflow-y:auto/);
+  assert.doesNotMatch(css, /work-progress|desk-bar/);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /chat-typing/);
+  assert.match(app, /syncTeam\(\)/);
+  assert.match(app, /teamClosing\(desks/);
+  assert.match(app, /class="chat-details"><summary>details<\/summary>/);
+  assert.doesNotMatch(app, /work-feed|work-progress/);
 });

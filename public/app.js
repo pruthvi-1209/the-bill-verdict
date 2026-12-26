@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
 import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
-import { DESKS, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome } from "./agent-orchestration.js";
+import { DESKS, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, gateProgress, deskChipMark, resolveOutcome, teamClosing } from "./agent-orchestration.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -231,13 +231,13 @@ ${App.state.claimMailsText}`);
     const evidence = Object.fromEntries(App.deskWork(a, context).map((d) => [d.key, d]));
     const started = Date.now();
     App.state.runStartedAt = started;
-    const title = context.mode === "claim-mails" ? "Claim Desk rescanning · real agents"
-      : context.sample ? "Real agents at work · Sample" : "Real agents at work";
+    const title = context.mode === "claim-mails" ? "Your bill team · claim mails"
+      : context.sample ? "Your bill team · Sample" : "Your bill team";
     out.innerHTML = `
-    <div class="work-shell" role="status" aria-label="Real agents working">
+    <div class="work-shell" role="status" aria-label="Your bill team working">
       <div class="work-head"><div><p class="work-eyebrow">${App.esc(title)}</p>
-      <h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning." : "Four desks. One verdict."}</h2>
-      <p class="work-front" id="work-front">Starting real agent turn…</p></div>
+      <h2>${context.mode === "claim-mails" ? "Claim Desk is rescanning your mails." : "Your team is on it."}</h2>
+      <p class="work-front" id="work-front">Front Desk is gathering the team…</p></div>
       <div class="work-head-side"><span id="work-elapsed" class="work-elapsed">0s</span>
       <button type="button" id="work-skip" class="text-link">Skip agents ›</button></div></div>
       <div class="work-desks">
@@ -246,7 +246,6 @@ ${App.state.claimMailsText}`);
           <div class="work-desk-main">
             <div class="work-desk-top"><strong>${d.name}</strong><span class="work-status">Waiting</span></div>
             <p class="work-action">${App.esc(d.waiting)}</p>
-            <div class="work-progress" aria-hidden="true"><i></i></div>
             <div class="work-tools"></div>
             <div class="work-substeps"></div>
             <p class="work-result" hidden></p>
@@ -254,12 +253,13 @@ ${App.state.claimMailsText}`);
           </div>
         </article>`).join("")}
       </div>
-      <ol class="work-feed" aria-live="polite"></ol>
-      <p class="work-note">Live agent/tool events. Numbers are code-decided; agents explain with evidence.</p>
+      <p class="work-note">Watch the team chat on the left. Numbers are code-decided; the team explains with evidence.</p>
     </div>`;
     if (window.matchMedia("(max-width: 820px)").matches) App.setView("verdict");
 
-    // Left rail becomes the Agent Room: same real events, bot-to-bot feed.
+    // Left rail becomes the team chat: same real events, presented as a
+    // team working together. Front Desk coordinates from the right, desks
+    // report from the left, typing shows only while a desk truly runs.
     document.body.classList.add("agent-room-on");
     document.body.classList.add("questions-gate");
     App.state.gateActive = true;
@@ -271,8 +271,8 @@ ${App.state.claimMailsText}`);
     const roomElapsed = document.querySelector("#agent-room-elapsed");
     if (room) room.hidden = false;
     if (roomFeed) roomFeed.innerHTML = "";
-    if (roomStatus) roomStatus.textContent = "Real agents working — messages below are live events.";
-    const feed = out.querySelector(".work-feed");
+    if (roomStatus) roomStatus.textContent = "Your team is on it — every message is a live step.";
+    App.resetTeamRoom();
     const frontLine = out.querySelector("#work-front");
     const elapsedEl = out.querySelector("#work-elapsed");
     const timer = setInterval(() => {
@@ -282,27 +282,71 @@ ${App.state.claimMailsText}`);
         if (roomElapsed) roomElapsed.textContent = secs;
       }
     }, 500);
-    const addFeed = (item) => {
-      if (!item || run !== App.state.workRun) return;
-      const li = document.createElement("li");
-      li.innerHTML = `<strong>${App.esc(item.who)}</strong> ${App.esc(item.text)}`;
-      feed.appendChild(li);
-      feed.scrollTop = feed.scrollHeight;
-      if (item.who === "Front desk" && frontLine) frontLine.textContent = item.text;
-      // Agent Room message: derived only from this real event/feed item.
-      if (roomFeed) {
-        const tool = (item.text.match(/website_[a-z_]+/) || [])[0] || "";
-        const delegated = item.text.match(/^Delegated to (.+)\.$/);
-        const who = delegated ? `Front → ${delegated[1]}` : item.who;
-        const initial = (delegated ? "F" : item.who[0] || "•").toUpperCase();
-        const msg = document.createElement("li");
-        msg.className = "room-msg";
-        msg.innerHTML = `<span class="room-avatar" aria-hidden="true">${App.esc(initial)}</span>
-          <div><p class="room-meta"><strong>${App.esc(who)}</strong><span>${Math.floor((Date.now() - started) / 1000)}s</span>${tool ? `<code>${App.esc(tool)}</code>` : ""}</p>
-          <p class="room-text">${App.esc(delegated ? "Please check your part and report with evidence." : item.text)}</p></div>`;
-        roomFeed.appendChild(msg);
-        roomFeed.scrollTop = roomFeed.scrollHeight;
+    let lastSender = "";
+    const memberOf = (key) => DESKS.find((d) => d.key === key)
+      || { key: "front", name: "Front Desk", initial: "F", role: "Coordinator" };
+    const scrollChat = () => { if (roomFeed) roomFeed.scrollTop = roomFeed.scrollHeight; };
+    // Typing bubbles sit at the bottom, only for desks whose real state is
+    // working/consent right now.
+    const syncTyping = () => {
+      if (!roomFeed) return;
+      roomFeed.querySelectorAll(".chat-typing").forEach((el) => el.remove());
+      for (const d of DESKS) {
+        const state = desks[d.key].state;
+        if (state !== "working" && state !== "consent") continue;
+        const li = document.createElement("li");
+        li.className = "chat-msg chat-typing";
+        li.dataset.key = d.key;
+        li.setAttribute("aria-label", state === "consent" ? `${d.name} waiting for your OK` : `${d.name} is working`);
+        li.innerHTML = `<span class="team-avatar" data-key="${d.key}" aria-hidden="true">${d.initial}</span>
+          <div class="chat-bubble typing-bubble"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>${state === "consent" ? `<span class="typing-note">waiting for your OK</span>` : ""}</div>`;
+        roomFeed.appendChild(li);
       }
+      scrollChat();
+    };
+    const syncTeam = () => {
+      for (const d of DESKS) {
+        const state = desks[d.key].state;
+        const member = document.querySelector(`[data-member="${d.key}"]`);
+        if (member) member.dataset.state = state;
+        const check = document.querySelector(`[data-check="${d.key}"]`);
+        if (check) {
+          check.dataset.state = state;
+          const mark = { done: "✓", failed: "✕", declined: "— declined", skipped: "— skipped", consent: "? your OK", working: "…", waiting: "…" }[state] || "…";
+          check.textContent = `${d.name.replace(" Desk", "")} ${mark}`;
+        }
+      }
+      const front = document.querySelector('[data-member="front"]');
+      if (front) front.dataset.state = App.state.agentTurnEnded ? "done" : "working";
+      syncTyping();
+    };
+    const addFeed = (item, extra = {}) => {
+      if (!item || run !== App.state.workRun) return;
+      if (item.key === "front" && frontLine) frontLine.textContent = item.text;
+      if (!roomFeed) return;
+      roomFeed.querySelectorAll(".chat-typing").forEach((el) => el.remove());
+      const key = item.key || "front";
+      const member = memberOf(key);
+      const grouped = lastSender === key;
+      lastSender = key;
+      const secs = Math.floor((Date.now() - started) / 1000);
+      const chips = (extra.chips || []).map((c) => `<span class="chat-chip">${App.esc(c)}</span>`).join("");
+      const substeps = (extra.substeps || []).map((step) =>
+        `<p class="chat-mail ${step.ok ? "ok" : "ignored"}">${step.ok ? "✓" : "—"} ${App.esc(step.label)}</p>`).join("");
+      const details = item.tool || item.detail
+        ? `<details class="chat-details"><summary>details</summary>${item.tool ? `<code>${App.esc(item.tool)}</code>` : ""}${item.detail ? `<p>${App.esc(item.detail)}</p>` : ""}</details>`
+        : "";
+      const li = document.createElement("li");
+      li.className = `chat-msg from-${key === "front" ? "front" : "desk"} kind-${item.kind || "step"}${grouped ? " grouped" : ""}`;
+      li.dataset.key = key;
+      li.innerHTML = `<span class="team-avatar" data-key="${key}" aria-hidden="true">${member.initial}</span>
+        <div class="chat-main">
+          <p class="chat-meta"><strong>${App.esc(item.who)}</strong><span class="chat-role">${App.esc(member.role)}</span><time>${secs}s</time>${item.kind === "assign" && item.to ? `<span class="chat-to">Front → ${App.esc(memberOf(item.to).name)}</span>` : ""}</p>
+          <div class="chat-bubble"><p>${App.esc(item.text)}</p>${substeps}${chips ? `<div class="chat-chips">${chips}</div>` : ""}${details}</div>
+        </div>`;
+      roomFeed.appendChild(li);
+      syncTyping();
+      scrollChat();
     };
     const paintDesk = (key) => {
       const d = desks[key];
@@ -314,7 +358,8 @@ ${App.state.claimMailsText}`);
       const action = card.querySelector(".work-action");
       action.textContent = d.action || "";
       action.hidden = !d.action;
-      card.querySelector(".work-tools").innerHTML = d.tools.map((t) => `<code>${App.esc(t)}</code>`).join("");
+      card.querySelector(".work-tools").innerHTML = d.tools.length
+        ? `<details class="chat-details"><summary>details</summary>${d.tools.map((t) => `<code>${App.esc(t)}</code>`).join("")}</details>` : "";
       const result = card.querySelector(".work-result");
       if (d.result) { result.textContent = d.result; result.hidden = false; }
       // Code evidence appears only once the real desk has finished/declined:
@@ -329,10 +374,17 @@ ${App.state.claimMailsText}`);
       }
     };
     if (desks.policy.state === "declined") paintDesk("policy");
+    syncTeam();
     const handleEvent = (event) => {
       const { key, feed: item } = applyAgentEvent(desks, event);
       if (key && key !== "front") paintDesk(key);
-      addFeed(item);
+      // Evidence chips ride on the desk's own report bubble, from the same
+      // code substrate the agent reported from.
+      const extra = event.type === "agent.completed" && key && key !== "front"
+        ? { chips: evidence[key]?.chips || [], substeps: key === "claim" ? evidence[key]?.substeps || [] : [] }
+        : {};
+      addFeed(item, extra);
+      syncTeam();
     };
     const onConsent = (e) => {
       const detail = e.detail || {};
@@ -379,7 +431,7 @@ ${App.state.claimMailsText}`);
         outcome = { status: "skipped" };
       } else if (!engine || typeof engine.streamTurn !== "function") {
         outcome = { status: "unavailable", error: "assistant did not load" };
-        addFeed({ who: "Front desk", text: "Assistant unavailable. Showing code verdict." });
+        addFeed({ who: "Front Desk", key: "front", kind: "fail", text: "I couldn't reach the team just now — showing the code verdict instead." });
       } else {
         // Queue behind a chat turn the visitor already started.
         const queueDeadline = Date.now() + 90000;
@@ -413,11 +465,11 @@ ${App.state.claimMailsText}`);
           const turn = (async () => {
             try { await runTurn(null); } catch (error) {
               if (!missingDesks(desks).length) throw error;
-              addFeed({ who: "Front desk", text: "First turn failed; retrying missing desks once." });
+              addFeed({ who: "Front Desk", key: "front", kind: "fail", text: "That round hit a limit — asking the desks that didn't report once more." });
             }
             const missing = missingDesks(desks);
             if (missing.length && !skipped && Date.now() - started < 50000) {
-              addFeed({ who: "Front desk", text: `Retrying ${missing.join(", ")} desk(s) once…` });
+              addFeed({ who: "Front Desk", key: "front", kind: "assign", text: `${missing.map((k) => memberOf(k).name).join(", ")}, you didn't report — one more try, please.` });
               for (const key of missing) { desks[key].state = "waiting"; desks[key].action = "Retrying…"; paintDesk(key); }
               await runTurn(missing);
             }
@@ -460,7 +512,10 @@ ${App.state.claimMailsText}`);
     if (elapsedEl) elapsedEl.textContent = finalSecs;
     if (roomElapsed) roomElapsed.textContent = finalSecs;
     App.state.agentOutcome = agentOutcome(desks, { ...outcome, elapsedMs });
-    if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Audit trail — New bill restores the start screen.`;
+    addFeed({ who: "Front Desk", key: "front", kind: "summary",
+      text: teamClosing(desks, { status: outcome.status, questionsLeft: App.requiredQuestions().length }) });
+    if (run === App.state.workRun) syncTeam();
+    if (roomStatus) roomStatus.textContent = `${App.state.agentOutcome} Team chat kept as your audit trail — New bill restores the start screen.`;
     App.state.lastAgentContext = context;
     App.syncGate();
     App.renderNeedsYou();
@@ -907,6 +962,16 @@ ${App.state.claimMailsText}`);
     s.grievance = ""; s.sentLog = []; s.consentLog = []; s.activeTab = "Findings";
   }
 
+  // Team header/checklist back to waiting; chat feed cleared by caller.
+  static resetTeamRoom() {
+    if (typeof document === "undefined") return;
+    document.querySelectorAll("[data-member]").forEach((el) => { el.dataset.state = "waiting"; });
+    document.querySelectorAll("[data-check]").forEach((el) => {
+      el.dataset.state = "waiting";
+      el.textContent = `${el.dataset.check[0].toUpperCase()}${el.dataset.check.slice(1)} …`;
+    });
+  }
+
   static resetSession() {
     const s = App.state;
     s.workRun++; // invalidate any in-flight run's feed/timer
@@ -925,6 +990,7 @@ ${App.state.claimMailsText}`);
     if (roomStatus) roomStatus.textContent = "Starting…";
     const roomElapsed = document.querySelector("#agent-room-elapsed");
     if (roomElapsed) roomElapsed.textContent = "0s";
+    App.resetTeamRoom();
     const result = document.querySelector("#result");
     if (result) result.innerHTML = "";
     for (const sel of ["#bill-text", "#claim-mails", "#policy-json"]) {

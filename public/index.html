@@ -37,13 +37,26 @@
         <span><i></i>Bill</span><span><i></i>Policy</span><span><i></i>Claim</span><span><i></i>Rights</span>
       </div>
       </div>
-      <section class="agent-room" aria-label="Agent room" hidden>
+      <section class="agent-room" aria-label="Your bill team chat" hidden>
         <div class="agent-room-head">
-          <div><p class="eyebrow">Agent room · live</p><h2>Desks talking.</h2>
+          <div><p class="eyebrow">Your bill team</p><h2>Team at work.</h2>
           <p id="agent-room-status" role="status">Starting…</p></div>
           <span id="agent-room-elapsed" class="work-elapsed">0s</span>
         </div>
-        <ol id="agent-room-feed" class="agent-room-feed" aria-live="polite"></ol>
+        <ul class="team-members" aria-label="Team members">
+          <li data-member="front" data-state="waiting"><span class="team-avatar" data-key="front" aria-hidden="true">F<i></i></span><span class="team-member-name">Front</span><span class="team-member-role">Coordinator</span></li>
+          <li data-member="bill" data-state="waiting"><span class="team-avatar" data-key="bill" aria-hidden="true">B<i></i></span><span class="team-member-name">Bill</span><span class="team-member-role">Charges</span></li>
+          <li data-member="policy" data-state="waiting"><span class="team-avatar" data-key="policy" aria-hidden="true">P<i></i></span><span class="team-member-name">Policy</span><span class="team-member-role">Cover</span></li>
+          <li data-member="claim" data-state="waiting"><span class="team-avatar" data-key="claim" aria-hidden="true">C<i></i></span><span class="team-member-name">Claim</span><span class="team-member-role">Payout</span></li>
+          <li data-member="rights" data-state="waiting"><span class="team-avatar" data-key="rights" aria-hidden="true">R<i></i></span><span class="team-member-name">Rights</span><span class="team-member-role">Grievance</span></li>
+        </ul>
+        <div class="team-checklist" aria-label="Team progress">
+          <span data-check="bill" data-state="waiting">Bill …</span>
+          <span data-check="policy" data-state="waiting">Policy …</span>
+          <span data-check="claim" data-state="waiting">Claim …</span>
+          <span data-check="rights" data-state="waiting">Rights …</span>
+        </div>
+        <ol id="agent-room-feed" class="agent-room-feed" aria-live="polite" aria-label="Team chat"></ol>
         <div class="agent-room-actions">
           <button type="button" id="new-bill-btn" class="secondary-pill">New bill</button>
           <label class="room-upload" for="bill-file">Upload new</label>
