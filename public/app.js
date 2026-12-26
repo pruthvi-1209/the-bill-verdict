@@ -1,12 +1,12 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
 export class App {
   static state = {
-    version: 0, billText: "", policy: null, definitions: {}, notes: {}, flags: {},
+    version: 0, billText: "", claimMailsText: "", claimMails: null, policy: null, definitions: {}, notes: {}, flags: {},
     audit: null, grievance: "", sentLog: [], consentLog: [],
   };
 
@@ -14,7 +14,7 @@ export class App {
     getState() {
       const s = App.state;
       return {
-        version: s.version, hasBill: !!s.billText, hasPolicy: !!s.policy,
+        version: s.version, hasBill: !!s.billText, hasPolicy: !!s.policy, claimMails: s.claimMails,
         audit: s.audit ? {
           computedTotal: s.audit.computedTotal, statedTotal: s.audit.statedTotal,
           questionable: s.audit.questionable, confidence: s.audit.confidence,
@@ -30,13 +30,16 @@ export class App {
       const text = String(args.billText || "").trim();
       if (text.length < 20) return { ok: false, reason: "Paste the hospital bill text first, or use the sample bill." };
       App.state.billText = text;
+      App.state.claimMailsText = String(args.claimMailsText || "");
+      App.state.claimMails = App.state.claimMailsText ? parseClaimMails(App.state.claimMailsText) : null;
       const parsed = parseBill(text);
-      const extractedPolicy = parsed.policy || parsePolicy(text);
+      const extractedPolicy = parsePolicy(`${text}
+${App.state.claimMailsText}`);
       const suppliedPolicy = args.policy && typeof args.policy === "object" ? args.policy : {};
       const mergedPolicy = { ...extractedPolicy, ...suppliedPolicy };
       if (Object.keys(mergedPolicy).length) App.state.policy = mergedPolicy;
       App.state.version++;
-      return { ok: true, version: App.state.version, lineCount: parsed.lines.length, statedTotal: parsed.statedTotal, hospitalEmail: parsed.hospitalEmail, policy: App.state.policy, unclearLines: parsed.lines.filter((l) => l.unclear) };
+      return { ok: true, version: App.state.version, lineCount: parsed.lines.length, statedTotal: parsed.statedTotal, hospitalEmail: parsed.hospitalEmail, policy: App.state.policy, claimMails: App.state.claimMails, unclearLines: parsed.lines.filter((l) => l.unclear) };
     },
     runAudit() {
       if (!App.state.billText) return { ok: false, reason: "No bill yet. Paste a bill or load the sample bill first." };
@@ -137,6 +140,7 @@ export class App {
       <h3>Insurance maths, step by step</h3>
       <table>${a.insurance.steps.map((s) => `<tr><td>${App.termLinks(s.label)}</td><td>${App.inr(s.amount)}</td></tr>`).join("")}</table>
       <h3>Claim documents</h3><ul>${a.documents.map((d) => `<li>${d.status === "have" ? "✓" : "○"} ${App.esc(d.name)} — ${d.status}</li>`).join("")}</ul>
+      ${a.policy.claimMails?.length ? `<h3>Previous claims read from claim mails</h3><ul>${a.policy.claimMails.map((c) => `<li>${App.esc(c.id || "Claim")} — ${App.inr(c.amount)} paid${c.date ? ` on ${App.esc(c.date)}` : ""}</li>`).join("")}</ul><p>Ignored ${a.policy.claimMailsIgnored?.length || 0} mail(s): duplicate, rejected, pending or pre-authorisation mails do not reduce remaining sum insured.</p>` : ""}
       <p>Policy Desk is a separate-origin agent. It is contacted only after you approve the consent card in the assistant below. Only named fields (audit id, confidence level) can pass as private context; your key never goes to the peer.</p>
     </section>
     <section data-panel="Action" hidden>
@@ -221,6 +225,9 @@ export class App {
     document.querySelector("#sample-btn").onclick = async () => {
       billBox.value = await (await fetch("./sample-bill.txt")).text();
       document.querySelector("#policy-json").value = JSON.stringify(SAMPLE_POLICY, null, 2);
+      const claimBox = document.querySelector("#claim-mails");
+      if (claimBox) claimBox.value = "";
+      document.querySelector("#previous-claims").value = 0;
     };
     document.querySelector("#bill-file").onchange = async (e) => {
       const f = e.target.files[0];
@@ -243,13 +250,51 @@ export class App {
         alert(error?.message || "This file could not be read. Paste the bill text instead.");
       }
     };
+    const claimMailFiles = document.querySelector("#claim-mail-files");
+    if (claimMailFiles) claimMailFiles.onchange = async (e) => {
+      const files = [...e.target.files];
+      if (!files.length) return;
+      try {
+        const texts = [];
+        for (const f of files) texts.push(await f.text());
+        const claimBox = document.querySelector("#claim-mails");
+        claimBox.value = texts.join("\n\n");
+        const claimMails = parseClaimMails(claimBox.value);
+        if (claimMails.claims.length) {
+          document.querySelector("#previous-claims").value = claimMails.previousClaimsTotal;
+          const policyBox = document.querySelector("#policy-json");
+          let policy = {};
+          try { policy = policyBox.value.trim() ? JSON.parse(policyBox.value) : {}; } catch { policy = {}; }
+          policy.previousClaimsTotal = claimMails.previousClaimsTotal;
+          policy.previousClaimsDeclared = true;
+          policy.previousClaimsSource = "claim-mails";
+          policy.claimMails = claimMails.claims;
+          policy.claimMailsIgnored = claimMails.ignored;
+          policyBox.value = JSON.stringify(policy, null, 2);
+        }
+      } catch {
+        alert("These claim mail files could not be read. Paste the claim settlement emails instead.");
+      }
+    };
     document.querySelector("#run-btn").onclick = () => {
       let policy = null;
       const raw = document.querySelector("#policy-json").value.trim();
       if (raw) { try { policy = JSON.parse(raw); } catch { alert("Policy JSON is not valid. Fix it or clear it; the bill verdict still works without policy."); return; } }
-      const prev = Number(document.querySelector("#previous-claims").value || 0);
-      if (policy && prev) { policy.previousClaimsTotal = prev; policy.previousClaimsDeclared = true; }
-      const parsed = App.page.parseBill({ billText: billBox.value, policy });
+      const claimMailsText = document.querySelector("#claim-mails")?.value || "";
+      const claimMails = claimMailsText ? parseClaimMails(claimMailsText) : null;
+      if (claimMails?.claims.length) {
+        policy = policy || {};
+        policy.previousClaimsTotal = claimMails.previousClaimsTotal;
+        policy.previousClaimsDeclared = true;
+        policy.previousClaimsSource = "claim-mails";
+        policy.claimMails = claimMails.claims;
+        policy.claimMailsIgnored = claimMails.ignored;
+        document.querySelector("#previous-claims").value = claimMails.previousClaimsTotal;
+      } else {
+        const prev = Number(document.querySelector("#previous-claims").value || 0);
+        if (policy && prev) { policy.previousClaimsTotal = prev; policy.previousClaimsDeclared = true; }
+      }
+      const parsed = App.page.parseBill({ billText: billBox.value, claimMailsText, policy });
       if (!parsed.ok) { alert(parsed.reason); return; }
       App.page.runAudit();
       App.page.draftGrievance();

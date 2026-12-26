@@ -42,6 +42,49 @@ function amountInLine(line) {
   return Number.isFinite(n) ? n : null;
 }
 
+// Read previous paid claims from claim settlement emails. This is the source
+// of truth when claim mails are supplied: duplicate mails for the same claim,
+// rejected claims, pending/intimation mails and current pre-authorisations
+// are ignored, so they cannot reduce the remaining sum insured twice.
+export function parseClaimMails(text) {
+  const source = String(text || "");
+  const empty = { claims: [], ignored: [], previousClaimsTotal: 0 };
+  if (!/^(from|subject):/im.test(source) || !/claim|pre-authorisation|pre-authorization/i.test(source)) return empty;
+
+  const chunks = source.split(/\n(?=From:\s)/i).map((c) => c.trim()).filter(Boolean);
+  const claimsById = new Map();
+  const ignored = [];
+
+  for (const chunk of chunks) {
+    const subject = chunk.match(/^Subject:\s*(.+)$/im)?.[1]?.trim() || "Claim email";
+    const id = chunk.match(/(?:claim\s*(?:id|number|no\.?)|pre-authorisation\s*id|pre-authorization\s*id)\s*[:#]?\s*([A-Z0-9][A-Z0-9/-]+)/i)?.[1]?.toUpperCase() || null;
+    const date = chunk.match(/(?:payment|settlement)\s*date\s*:\s*([^\n]+)/i)?.[1]?.trim() || null;
+    const paidMatch = chunk.match(/(?:amount\s*paid|paid\s*amount|settlement\s*amount|amount\s*credited|reimbursement\s*amount)\s*[:\-]?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d+)?)/i);
+    const amount = paidMatch ? Number(paidMatch[1].replace(/,/g, "")) : null;
+
+    let reason = null;
+    if (/status\s*:\s*(rejected|denied)|claim[^\n]*(rejected|denied)/i.test(chunk)) reason = "rejected claim";
+    else if (/pre-authorisation|pre-authorization/i.test(chunk) && !paidMatch) reason = "pre-authorisation, not final settlement";
+    else if (/status\s*:\s*(pending|under review|intimated|registered)|claim intimation/i.test(chunk)) reason = "not settled yet";
+    else if (!amount || amount <= 0) reason = "no paid amount found";
+    else if (id && claimsById.has(id)) reason = "duplicate mail for same claim";
+
+    if (reason) {
+      ignored.push({ id, subject, reason });
+      continue;
+    }
+    const key = id || `${amount}|${date || subject}`;
+    claimsById.set(key, { id, amount, date, subject, status: "paid" });
+  }
+
+  const claims = [...claimsById.values()];
+  return {
+    claims,
+    ignored,
+    previousClaimsTotal: claims.reduce((sum, claim) => sum + claim.amount, 0),
+  };
+}
+
 // Extract the policy terms the audit maths needs from a policy schedule or
 // pasted policy text. Only fields actually present are returned; nothing is
 // guessed. The visitor can still override any term in the policy JSON box.
@@ -74,6 +117,14 @@ export function parsePolicy(text) {
         policy.previousClaimsDeclared = true;
       }
     }
+  }
+  const claimMails = parseClaimMails(text);
+  if (claimMails.claims.length) {
+    policy.previousClaimsTotal = claimMails.previousClaimsTotal;
+    policy.previousClaimsDeclared = true;
+    policy.previousClaimsSource = "claim-mails";
+    policy.claimMails = claimMails.claims;
+    policy.claimMailsIgnored = claimMails.ignored;
   }
   return policy;
 }

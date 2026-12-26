@@ -43,10 +43,12 @@
   </div>
   <details>
     <summary>Optional: policy and previous claims (sharper verdict)</summary>
-    <p>Upload or paste policy terms later if you are in a hurry. With consent, policy and claim settlement emails can be auto-fetched; The Bill Verdict never asks for your insurer password.</p>
+    <p>Upload or paste policy terms later if you are in a hurry. Previous paid claims can come from claim settlement emails instead of the policy document: paste or upload those mails below and only final paid settlements are counted. Duplicate, rejected, pending and pre-authorisation mails are ignored. Inbox auto-fetch needs an email connection and consent; it is not live in this public demo. The Bill Verdict never asks for your insurer password.</p>
     <label>Policy terms JSON <textarea id="policy-json" rows="6" placeholder='{"sumInsured":500000,"roomRentLimitPerDay":5000,"coPayPercent":10,"consumablesCovered":false}'></textarea></label>
+    <label>Claim settlement emails <textarea id="claim-mails" rows="8" placeholder="Paste claim settlement emails here, or upload .eml files below"></textarea></label>
+    <label class="file">Upload claim mails (.eml / text) <input id="claim-mail-files" type="file" multiple accept=".eml,.txt,.md,message/rfc822,text/plain"></label>
     <label>Previous claims total already paid (₹) <input id="previous-claims" type="number" min="0" value="0"></label>
-    <label><input type="checkbox" id="email-consent"> I consent to checking my email for this hospital's bills, offers and promotional codes.</label>
+    <label><input type="checkbox" id="email-consent"> I consent to checking my email for this hospital's bills, claim settlement mails, offers and promotional codes.</label>
   </details>
   <button id="run-btn" class="cta" type="button">Run the four desks</button>
   <div id="result" aria-live="polite"></div>

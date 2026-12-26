@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseBill, parsePolicy, computeAudit, draftGrievance } from "../public/audit.js";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance } from "../public/audit.js";
 import { groupPdfTextItems } from "../public/pdf-text.js";
 
 const sample = readFileSync(new URL("../public/sample-bill.txt", import.meta.url), "utf8");
@@ -112,4 +112,32 @@ test("PDF text items group into bill table rows", () => {
     groupPdfTextItems(items),
     "Room Rent - Private Room (4 days)  4  7,500.00  30,000.00\nGross Bill Amount  1,64,364.00",
   );
+});
+
+
+test("claim mails supply previous claims instead of policy mention", () => {
+  const claimText = readFileSync(new URL("./fixtures/claim-mails.txt", import.meta.url), "utf8");
+  const claimMails = parseClaimMails(claimText);
+  assert.deepEqual(claimMails.claims.map((c) => [c.id, c.amount]), [
+    ["CLM-2025-1042", 210000],
+    ["CLM-2026-2217", 185000],
+  ]);
+  assert.equal(claimMails.previousClaimsTotal, 395000);
+  assert.equal(claimMails.ignored.length, 3);
+  assert.deepEqual(claimMails.ignored.map((m) => m.reason), [
+    "duplicate mail for same claim",
+    "rejected claim",
+    "pre-authorisation, not final settlement",
+  ]);
+
+  const billText = readFileSync(new URL("./fixtures/realistic-hospital-bill.txt", import.meta.url), "utf8");
+  const policyFromMails = parsePolicy(`${billText}\n${claimText}`);
+  assert.equal(policyFromMails.previousClaimsTotal, 395000);
+  assert.equal(policyFromMails.previousClaimsSource, "claim-mails");
+
+  const a = computeAudit(parseBill(billText), policyFromMails);
+  assert.equal(a.insurance.remainingSumInsured, 105000);
+  assert.equal(a.insurance.expectedPayout, 105000);
+  assert.equal(a.insurance.pocket, 62364);
+  assert.equal(a.confidence, 75);
 });
