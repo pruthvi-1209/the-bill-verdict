@@ -933,8 +933,8 @@ test("no loading flash, inline-only questions, readable desk cards, fail-fast Po
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(html, /class="assistant-hidden booting"/); // neutral landing from first paint
   assert.match(html, /boot-loader/);
-  assert.match(html, /styles\.css\?v=20261226ac/); // cache-busted assets
-  assert.match(html, /app\.js\?v=20261226ac/);
+  assert.match(html, /styles\.css\?v=20261227ad/); // cache-busted assets
+  assert.match(html, /app\.js\?v=20261227ad/);
   assert.match(app, /classList\.remove\("booting"\)/);
   assert.doesNotMatch(app, /Consent card lives in Ask/); // consent never reopens right panel
   assert.match(app, /const inlineOnly = !!requiredCard/); // question only inline during work
@@ -981,7 +981,7 @@ test("B Split intro and single Manager chip answer", () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
-  assert.match(site, /from "\.\/app\.js\?v=20261226ac"/); // same module instance as index
+  assert.match(site, /from "\.\/app\.js\?v=20261227ad"/); // same module instance as index
   assert.match(app, /chip\.dataset\.managerBound/); // no duplicate contradictory bubble
   assert.match(app, /if \(App\._initialized\) return/);
   assert.match(css, /\.team-intro\[data-mode=intro\] \.intro-member\{[^}]*bottom:2%/);
@@ -1031,8 +1031,8 @@ test("single App instance; consent wait excluded and budget resets on Allow; chi
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   const actions = readFileSync(new URL("../public/site-actions.js", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8");
-  assert.match(actions, /from "\.\/app\.js\?v=20261226ac"/); // same module instance as index/site
-  assert.match(manifest, /site-actions\.js\?v=20261226ac/);
+  assert.match(actions, /from "\.\/app\.js\?v=20261227ad"/); // same module instance as index/site
+  assert.match(manifest, /site-actions\.js\?v=20261227ad/);
   assert.match(app, /agentBudgetResetAt = Date\.now\(\)/);
   assert.match(app, /activeMs = 0; last = now/); // full budget after Allow
   assert.match(app, /consentWaitMs/);
@@ -1329,4 +1329,43 @@ test("Direct peer delegation + deterministic Policy report after tool success", 
   assert.match(engine, /requestConsent\([\s\S]*resolveRemote/); // consent before peer fetch
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(app, /engine\.streamDirectPeer\(POLICY_PEER_URL, POLICY_REQUEST/);
+});
+
+test("peer bridge imports without #rules; agent tools cannot flip premium verdict", async () => {
+  // Live root cause: bridge/action-bridge.html has no #rules, but
+  // bridge-actions.js imports policy.js — a null deref killed the bridge
+  // before ready, so Policy Desk always timed out in a real browser.
+  globalThis.document = { querySelector: () => null };
+  try {
+    const peer = await import("../peer-policy/public/policy.js?bridge-test=1");
+    assert.equal(peer.SAMPLE_RULES.roomRentLimitPerDay, 5000);
+  } finally { delete globalThis.document; }
+  const policySrc = readFileSync(new URL("../peer-policy/public/policy.js", import.meta.url), "utf8");
+  assert.match(policySrc, /if \(rulesEl\) rulesEl\.textContent/);
+
+  const { App } = await import("../public/app.js");
+  const billText = readFileSync(new URL("../public/sample-realistic-bill.txt", import.meta.url), "utf8");
+  const claimText = readFileSync(new URL("../public/sample-claim-mails.txt", import.meta.url), "utf8");
+  App.state.pageFlowDepth = 0; App.state.agentRunning = false;
+  App.state.gateActive = false; App.state.verdictReady = false; App.state.verdictShown = false;
+  App.state.audit = null; App.state.definitions = {};
+  App.withPageFlow(() => App.page.parseBill({ billText, claimMailsText: claimText }));
+  App.withPageFlow(() => App.page.runAudit());
+  assert.equal(App.state.audit.questionable, 23194);
+  assert.equal(App.state.audit.insurance.expectedPayout, 105000);
+  assert.equal(App.state.audit.insurance.pocket, 62364);
+  // During/after the run, a model tool call with a fabricated bill/policy
+  // (Fight ₹4,200 / insurance pays full) must preserve the code verdict.
+  App.state.agentRunning = true; App.state.verdictShown = true;
+  const fake = "Room rent 100000\nMISC-4471 4200\nSurgery 63164\nGross Bill Amount 167364";
+  const parsed = App.page.parseBill({ billText: fake, policy: { sumInsured: 500000, roomRentLimitPerDay: 999999, coPayPercent: 0, consumablesCovered: true, previousClaimsTotal: 0 } });
+  assert.equal(parsed.preserved, true);
+  const rerun = App.page.runAudit();
+  assert.equal(rerun.preserved, true);
+  assert.equal(App.state.audit.questionable, 23194);
+  assert.equal(App.state.audit.insurance.expectedPayout, 105000);
+  assert.equal(App.state.audit.insurance.pocket, 62364);
+  const tagged = await App.routeTaggedQuestion({ key: "policy", label: "Policy Desk" }, "insurance pays full?");
+  assert.match(tagged, /₹1,05,000|Remaining cover/);
+  App.state.agentRunning = false; App.state.verdictShown = false;
 });

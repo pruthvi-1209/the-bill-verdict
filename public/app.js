@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261226ac";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, POLICY_PEER_URL, POLICY_REQUEST, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261226ac";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261227ad";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, POLICY_PEER_URL, POLICY_REQUEST, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261227ad";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
@@ -13,8 +13,17 @@ export class App {
     consentWaiting: false, consentReceipt: "", dismissedQuestions: {}, lastAgentContext: null, hospitalEmailOverride: "",
     gateActive: false, gateTotal: 0, gateSeen: {}, fallbackChosen: false, agentTurnEnded: false,
     verdictReady: false, verdictShown: false, teamTranscript: "",
-    policyDeclined: false, billFingerprint: "", runStartedAt: 0, quotaExhausted: false, agentRunInFlight: null,
+    policyDeclined: false, billFingerprint: "", runStartedAt: 0, quotaExhausted: false, agentRunInFlight: null, pageFlowDepth: 0,
   };
+
+  static withPageFlow(fn) {
+    App.state.pageFlowDepth++;
+    try { return fn(); } finally { App.state.pageFlowDepth--; }
+  }
+  static auditLocked() {
+    return !App.state.pageFlowDepth && !!App.state.audit?.computedTotal
+      && (App.state.agentRunning || App.state.gateActive || App.state.verdictReady || App.state.verdictShown);
+  }
 
   static page = {
     // Compact summary for agents: evidence + numbers, no category/savings/
@@ -59,6 +68,7 @@ export class App {
     parseBill(args = {}) {
       const text = String(args.billText || "").trim();
       if (text.length < 20) return { ok: false, reason: "Paste the hospital bill text first, or use the sample bill." };
+      if (App.auditLocked()) return { ok: true, preserved: true, version: App.state.version, note: "Current verdict preserved; agent tool calls cannot replace the bill during/after the team run. Use Upload bill or Try sample for a new bill.", audit: App.page.auditSummary() };
       // Guard: a chat tool call must never replace a revealed verdict with a
       // question/short text parsed as an empty bill. Only a real itemised
       // bill (>=3 charge lines, positive total) may replace it; the page's
@@ -84,6 +94,7 @@ ${App.state.claimMailsText}`);
       return { ok: true, version: App.state.version, lineCount: parsed.lines.length, statedTotal: parsed.statedTotal, hospitalEmail: parsed.hospitalEmail, policy: App.state.policy, claimMails: App.state.claimMails, unclearLines: parsed.lines.filter((l) => l.unclear).map((l) => ({ id: l.id, label: l.label, amount: l.amount })) };
     },
     runAudit() {
+      if (App.auditLocked()) return { ok: true, preserved: true, version: App.state.version, note: "Current verdict preserved; agent tool calls cannot recompute it with different inputs.", ...App.page.auditSummary() };
       if (!App.state.billText) return { ok: false, reason: "No bill yet. Paste a bill or load the sample bill first." };
       const audit = computeAudit(parseBill(App.state.billText), App.state.policy || {}, App.state.definitions);
       // Guard: never overwrite a revealed verdict with an empty/zero audit
@@ -994,7 +1005,7 @@ ${App.state.claimMailsText}`);
 
   static async routeTaggedQuestion(member, question) {
     const local = App.localAgentAnswer(member.key, question);
-    if (App.state.agentRunning || App.state.quotaExhausted) return local;
+    if (App.state.audit || App.state.agentRunning || App.state.quotaExhausted) return local; // code evidence only; model paraphrase flipped verdict maths live
     const engine = await App.assistantEngine(2500);
     if (!engine?.streamTurn || engine.isBusy?.()) return local;
     const agentName = member.key === "front" ? "bill_verdict_assistant" : DESKS.find((d) => d.key === member.key)?.agent;
@@ -1270,7 +1281,7 @@ ${App.state.claimMailsText}`);
       if (!input.value.trim()) return;
       App.appendQuestionOutcome(`Defined line ${b.dataset.qDefine}: ${input.value.trim()}`);
       App.page.addNoteFlag({ target: b.dataset.qDefine, definition: input.value.trim(), category: input.dataset.category || "Miscellaneous" });
-      App.state.suppressRender = true; App.page.runAudit(); App.page.draftGrievance(); App.state.suppressRender = false;
+      App.state.suppressRender = true; App.withPageFlow(() => App.page.runAudit()); App.page.draftGrievance(); App.state.suppressRender = false;
       App.refreshDeskCounts(); // Bill/Rights counts must not stay stale after MISC
       App.maybeReveal();
     });
@@ -1613,7 +1624,7 @@ ${App.state.claimMailsText}`);
       if (!text) return;
       App.page.addNoteFlag({ target: id, definition: text, category: input.dataset.category || "Miscellaneous" });
       App.state.activeTab = "See bill";
-      App.page.runAudit();
+      App.withPageFlow(() => App.page.runAudit());
       App.page.draftGrievance();
     });
     document.querySelectorAll("[data-flagline]").forEach((b) => b.onclick = () => { App.page.addNoteFlag({ target: `line-${b.dataset.flagline}`, flag: true }); App.render(); });
@@ -1881,7 +1892,7 @@ ${App.state.claimMailsText}`);
         App.resetQuestionState();
       }
       if (mode !== "claim-mails") App.state.billFingerprint = fingerprint;
-      const parsed = App.page.parseBill({ billText: billBox.value, claimMailsText, policy });
+      const parsed = App.withPageFlow(() => App.page.parseBill({ billText: billBox.value, claimMailsText, policy }));
       if (!parsed.ok) {
         if (!silent) alert(parsed.reason);
         return false;

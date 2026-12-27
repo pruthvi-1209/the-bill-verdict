@@ -4,7 +4,7 @@
 // Use the URL index.html loads it from; on a site with several modules, the module that
 // keeps the page object. Delete the import if reviewDetails() does not need it, as in
 // live URL mode.
-import { App } from "./app.js?v=20261226ac";
+import { App } from "./app.js?v=20261227ad";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -89,6 +89,7 @@ export class AssistantMount {
     engine.__billVerdictTracked = true;
     let active = 0;
     const original = engine.streamTurn.bind(engine);
+    const originalDirectPeer = engine.streamDirectPeer?.bind(engine);
     engine.isBusy = () => active > 0;
     const managerState = (state) => {
       if (typeof window !== "undefined") {
@@ -117,6 +118,16 @@ export class AssistantMount {
       wrapped.steer = stream.steer;
       return wrapped;
     };
+    if (originalDirectPeer) {
+      engine.streamDirectPeer = (...args) => {
+        const stream = originalDirectPeer(...args);
+        active++;
+        return (async function* () {
+          try { for await (const event of stream) yield event; }
+          finally { active--; }
+        })();
+      };
+    }
   }
 
   /** Publish the engine for the page's real-agent orchestration. */

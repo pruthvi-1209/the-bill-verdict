@@ -26,5 +26,6 @@ export class App {
   };
 }
 if (typeof document !== "undefined") {
-  document.querySelector("#rules").textContent = JSON.stringify(SAMPLE_RULES, null, 2);
+  const rulesEl = document.querySelector("#rules");
+  if (rulesEl) rulesEl.textContent = JSON.stringify(SAMPLE_RULES, null, 2);
 }
