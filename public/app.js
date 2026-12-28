@@ -1,7 +1,7 @@
 // The Bill Verdict page logic. Manual flow works without any model: bill in, verdict out.
 // The agent runtime calls these same operations through site-actions.js.
-import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261227ad";
-import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, POLICY_PEER_URL, POLICY_REQUEST, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261227ad";
+import { parseBill, parsePolicy, parseClaimMails, computeAudit, draftGrievance, TERMS, findTerms } from "./audit.js?v=20261228ae";
+import { DESKS, TEAM, TEAM_INTRO, initialDeskState, applyAgentEvent, orchestrationPrompt, agentOutcome, missingDesks, settleDeskStates, gateProgress, deskChipMark, CODE_DESKS, POLICY_PEER_URL, POLICY_REQUEST, verdictReadyMessage, resolveOutcome, teamClosing, teamMember, botAvatar, botStateFor } from "./agent-orchestration.js?v=20261228ae";
 
 const SAMPLE_POLICY = { sumInsured: 500000, roomRentLimitPerDay: 5000, coPayPercent: 10, consumablesCovered: false };
 
