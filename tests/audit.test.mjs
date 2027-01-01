@@ -1381,3 +1381,36 @@ test("mobile verdict shrinks to viewport; Manager nav is never blank", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /styles\.css\?v=20261228ae/);
 });
+
+test("Plainly + RxGuard declared peers, consent labels, honest scope", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../public/agent-manifest.json", import.meta.url), "utf8"));
+  assert.deepEqual(manifest.allowed_peers, [
+    "https://the-bill-verdict-policy.pages.dev",
+    "https://sainath998.github.io",
+    "https://ihnpop.github.io",
+  ]);
+  const links = JSON.parse(readFileSync(new URL("../public/links.json", import.meta.url), "utf8"));
+  assert.equal(links.networks.bill_verdict.plainly_document_helper,
+    "https://sainath998.github.io/plainly-agent/plainly_document_helper");
+  assert.equal(links.networks.bill_verdict.rxguard_commons,
+    "https://ihnpop.github.io/rxguard-commons/rxguard_commons");
+  const net = JSON.parse(readFileSync(new URL("../public/bill_verdict.network.json", import.meta.url), "utf8"));
+  const mgr = net.tools.find((t) => t.name === "bill_verdict_assistant");
+  assert.ok(mgr.tools.includes(links.networks.bill_verdict.plainly_document_helper));
+  assert.ok(mgr.tools.includes(links.networks.bill_verdict.rxguard_commons));
+  assert.equal(net.link_labels[links.networks.bill_verdict.plainly_document_helper],
+    "Plainly (external document explainer)");
+  assert.equal(net.link_labels[links.networks.bill_verdict.rxguard_commons],
+    "RxGuard Commons (external medication-safety desk)");
+  assert.match(mgr.instructions, /Never call either during \[ORCHESTRATE\]/);
+  assert.match(net.commondefs.replacement_strings.partner_rules, /never the raw bill or identifiers/);
+  assert.match(net.commondefs.replacement_strings.partner_rules, /generic medicine names only/);
+  assert.match(net.commondefs.replacement_strings.partner_rules, /not medical advice/);
+  const hocon = readFileSync(new URL("../public/bill_verdict.hocon", import.meta.url), "utf8");
+  assert.match(hocon, /Plainly \(external document explainer\)/);
+  assert.match(hocon, /RxGuard Commons \(external medication-safety desk\)/);
+  const site = readFileSync(new URL("../public/site.js", import.meta.url), "utf8");
+  assert.match(site, /sainath998\.github\.io.*Plainly \(external document explainer\)/s);
+  assert.match(site, /ihnpop\.github\.io.*RxGuard Commons \(external medication-safety desk\)/s);
+  assert.doesNotMatch(site, /peerLabel: info\?\.peerLabel \|\| "Policy Desk"/);
+});

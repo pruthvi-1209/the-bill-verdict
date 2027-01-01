@@ -23,7 +23,8 @@ Roadmap highlight: IRDAI **Bima Sugam + Public Insurance Registry** — today po
 
 - `public/agent-manifest.json` — networks, front agent, router, peer policy, `actions.agentTools`
 - `public/bill_verdict.network.json` — resolved Neuro SAN data model as JSON (source: `bill_verdict.hocon`)
-- `public/links.json` — `policy_desk` peer binding
+- `public/links.json` — `policy_desk`, Plainly and RxGuard Commons peer bindings
+- Optional external peers, only on explicit visitor request after a consent card naming the peer: **Plainly (external document explainer)** — short redacted question only, never the raw bill/identifiers; **RxGuard Commons (external medication-safety desk)** — generic medicine names only, U.S. FDA-based information, not medical advice and not an India insurance decision. Neither runs in the sample verdict flow.
 - `public/runtime/` — browser runtime (Apache-2.0, see NOTICE) that runs the published graph in-browser
 - Grounded site actions (`website_*`): `get_audit_state`, `parse_bill`, `run_audit`, `explain_term`, `draft_grievance`, `add_note_flag`, and irreversible ask-first `send_grievance` (opens the visitor's own mail draft; the site sends nothing)
 - Inference: default `/api/llm` publisher-funded proxy to Gemini free Flash-Lite, then OpenRouter **free models only** (key is a server secret, never in client files or this repo) + BYOK panel (OpenRouter) in AI model settings

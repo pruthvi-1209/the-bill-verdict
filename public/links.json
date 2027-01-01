@@ -2,7 +2,9 @@
   "version": 1,
   "networks": {
     "bill_verdict": {
-      "policy_desk": "https://the-bill-verdict-policy.pages.dev/policy_desk"
+      "policy_desk": "https://the-bill-verdict-policy.pages.dev/policy_desk",
+      "plainly_document_helper": "https://sainath998.github.io/plainly-agent/plainly_document_helper",
+      "rxguard_commons": "https://ihnpop.github.io/rxguard-commons/rxguard_commons"
     }
   }
 }

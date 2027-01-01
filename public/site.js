@@ -215,18 +215,27 @@ export class AssistantMount {
    * :return: The card's answer, unchanged: "allow", "always" or "decline". The runtime
    *   declines the call when this returns anything else.
    */
+  static peerLabel(info) {
+    const origin = String(info?.peerOrigin || info?.origin || "");
+    if (origin.includes("sainath998.github.io")) return "Plainly (external document explainer)";
+    if (origin.includes("ihnpop.github.io")) return "RxGuard Commons (external medication-safety desk)";
+    if (origin.includes("the-bill-verdict-policy.pages.dev")) return "Policy Desk (separate origin)";
+    return info?.peerLabel || "External peer";
+  }
+
   static async consent(info) {
+    const peerLabel = AssistantMount.peerLabel(info);
     // defaultConsent() adds the card at once. The card has no role, and the stylesheet
     // hides the status line while it waits, so name the card and focus its title.
     window.dispatchEvent(new CustomEvent("billverdict:consent", {
-      detail: { phase: "waiting", peerLabel: info?.peerLabel || "Policy Desk", peerOrigin: info?.peerOrigin || "" },
+      detail: { phase: "waiting", peerLabel, peerOrigin: info?.peerOrigin || info?.origin || "" },
     }));
     const answer = AssistantMount.defaultConsent(info);
     AssistantMount.focusConsentCard();
     const decision = await answer;
     document.querySelectorAll("#ns-msgs .ns-consent").forEach((el) => { el.hidden = true; }); // no stale Open Policy prompt after consent
     window.dispatchEvent(new CustomEvent("billverdict:consent", {
-      detail: { phase: "decision", decision, peerLabel: info?.peerLabel || "Policy Desk" },
+      detail: { phase: "decision", decision, peerLabel, peerOrigin: info?.peerOrigin || info?.origin || "" },
     }));
     // Answering the card removes its buttons, so focus may fall to the page body.
     AssistantMount.keepFocusInChat();
